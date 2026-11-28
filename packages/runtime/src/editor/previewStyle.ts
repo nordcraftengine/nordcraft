@@ -45,24 +45,30 @@ export const clearSelectedStyleVariant = (
 export const applyPreviewStyle = (options: {
   data: {
     styles: Record<string, string> | null
+    perNodeStyles?: Record<string, Record<string, string>> | null
     theme?: {
       key: string
       value: Theme
     }
   }
-  selectedNodeId: string | null
+  selectedNodeId?: string | null
+  selectedNodeIds?: readonly string[]
   component: Component | null
   styleVariantSelection: { nodeId: string; styleVariantIndex: number } | null
   syncOverlayRects: () => void
 }) => {
-  const { styles: previewStyleStyles, theme } = options.data
+  const { styles: previewStyleStyles, perNodeStyles, theme } = options.data
   // Update or create a new style tag and set the given styles with important priority
   let styleElement = document.head.querySelector(SELECTOR_SELECTED_NODE_STYLES)
 
+  const hasPerNodeStyles =
+    Boolean(perNodeStyles) && Object.keys(perNodeStyles ?? {}).length > 0
+
   // Cleanup when null or empty styles are sent
   if (
-    !previewStyleStyles ||
-    (!theme && Object.keys(previewStyleStyles).length === 0)
+    !hasPerNodeStyles &&
+    (!previewStyleStyles ||
+      (!theme && Object.keys(previewStyleStyles).length === 0))
   ) {
     styleElement?.remove()
     options.syncOverlayRects()
@@ -95,7 +101,7 @@ export const applyPreviewStyle = (options: {
 
   // If theme property preview, then override happens at root level and with reasonable specificity.
   // Otherwise, force (!important) the style directly on the element.
-  if (theme) {
+  if (theme && previewStyleStyles) {
     theme.value.propertyDefinitions = Object.fromEntries(
       Object.entries(theme.value.propertyDefinitions ?? {})
         .filter(([key, val]) => isDefined(val) && previewStyleStyles[key])
@@ -114,14 +120,46 @@ export const applyPreviewStyle = (options: {
     if (styleElement.textContent !== newCss) {
       styleElement.textContent = newCss
     }
-  } else {
+  } else if (hasPerNodeStyles && perNodeStyles) {
+    const newCss = Object.entries(perNodeStyles)
+      .map(([nodeId, nodeStyles]) => {
+        const decls = Object.entries(nodeStyles)
+          .map(
+            ([key, value]) =>
+              `${key}: ${convertViewportUnitsToEmulatedViewportUnits(value)} !important;`,
+          )
+          .join('\n')
+        return `[${DATA_ATTR_ID}="${nodeId}"]${pseudoElement}, [${DATA_ATTR_ID}="${nodeId}"] ~ [${DATA_ATTR_ID}^="${nodeId}("]${pseudoElement} {\n    ${decls}\n    transition: none !important;\n  }`
+      })
+      .join('\n')
+    if (styleElement.textContent !== newCss) {
+      styleElement.textContent = newCss
+    }
+  } else if (previewStyleStyles) {
+    const targetIds =
+      options.selectedNodeIds && options.selectedNodeIds.length > 0
+        ? options.selectedNodeIds
+        : options.selectedNodeId
+          ? [options.selectedNodeId]
+          : []
+    if (targetIds.length === 0) {
+      styleElement.remove()
+      options.syncOverlayRects()
+      return
+    }
+    const selectors = targetIds
+      .map(
+        (nodeId) =>
+          `[${DATA_ATTR_ID}="${nodeId}"]${pseudoElement}, [${DATA_ATTR_ID}="${nodeId}"] ~ [${DATA_ATTR_ID}^="${nodeId}("]${pseudoElement}`,
+      )
+      .join(', ')
     const previewStyles = Object.entries(previewStyleStyles)
       .map(
         ([key, value]) =>
           `${key}: ${convertViewportUnitsToEmulatedViewportUnits(value)} !important;`,
       )
       .join('\n')
-    const newCss = `[${DATA_ATTR_ID}="${options.selectedNodeId}"]${pseudoElement}, [${DATA_ATTR_ID}="${options.selectedNodeId}"] ~ [${DATA_ATTR_ID}^="${options.selectedNodeId}("]${pseudoElement} {
+    const newCss = `${selectors} {
     ${previewStyles}
     transition: none !important;
   }`

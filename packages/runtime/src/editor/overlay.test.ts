@@ -1004,4 +1004,35 @@ describe('getRectData()', () => {
       expect(m.m22).toBeCloseTo(Math.cos(rad), 4)
     })
   })
+
+  describe('skipRelated option for live preview frames', () => {
+    test('preserves exact overlay geometry while skipping parent, children, and repeatItems', () => {
+      const parent = document.createElement('div')
+      parent.setAttribute('data-id', '0')
+      const el = document.createElement('div')
+      el.setAttribute('data-id', '0.0')
+      const child = document.createElement('span')
+      child.setAttribute('data-id', '0.0.0')
+      const repeat = document.createElement('div')
+      repeat.setAttribute('data-id', '0.0(1)')
+      el.appendChild(child)
+      parent.appendChild(el)
+      parent.appendChild(repeat)
+      document.body.appendChild(parent)
+
+      try {
+        const full = getRectData(el)!
+        const fast = getRectData(el, undefined, { skipRelated: true })!
+
+        expect(fast).toEqual({
+          ...full,
+          parent: null,
+          children: [],
+          repeatItems: null,
+        })
+      } finally {
+        document.body.removeChild(parent)
+      }
+    })
+  })
 })

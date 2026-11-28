@@ -102,4 +102,46 @@ describe('applyPreviewStyle', () => {
 
     expect(syncOverlayRects).toHaveBeenCalledTimes(1)
   })
+
+  test('applies preview styles to all selectedNodeIds and their repeat siblings', () => {
+    const syncOverlayRects = mock(() => {})
+
+    applyPreviewStyle({
+      data: { styles: { 'border-radius': '12px' } },
+      selectedNodeIds: ['0.0', '0.1'],
+      component: null,
+      styleVariantSelection: null,
+      syncOverlayRects,
+    })
+
+    const styleTag = document.head.querySelector(SELECTOR_SELECTED_NODE_STYLES)
+    expect(styleTag?.textContent).toBe(
+      `[data-id="0.0"], [data-id="0.0"] ~ [data-id^="0.0("], [data-id="0.1"], [data-id="0.1"] ~ [data-id^="0.1("] {\n    border-radius: 12px !important;\n    transition: none !important;\n  }`,
+    )
+    expect(syncOverlayRects).toHaveBeenCalledTimes(1)
+  })
+
+  test('applies perNodeStyles rules individually for each nodeId', () => {
+    const syncOverlayRects = mock(() => {})
+
+    applyPreviewStyle({
+      data: {
+        styles: null,
+        perNodeStyles: {
+          '0.0': { translate: '20px 10px' },
+          '0.1': { translate: '30px 15px' },
+        },
+      },
+      selectedNodeIds: ['0.0', '0.1'],
+      component: null,
+      styleVariantSelection: null,
+      syncOverlayRects,
+    })
+
+    const styleTag = document.head.querySelector(SELECTOR_SELECTED_NODE_STYLES)
+    expect(styleTag?.textContent).toBe(
+      `[data-id="0.0"], [data-id="0.0"] ~ [data-id^="0.0("] {\n    translate: 20px 10px !important;\n    transition: none !important;\n  }\n[data-id="0.1"], [data-id="0.1"] ~ [data-id^="0.1("] {\n    translate: 30px 15px !important;\n    transition: none !important;\n  }`,
+    )
+    expect(syncOverlayRects).toHaveBeenCalledTimes(1)
+  })
 })

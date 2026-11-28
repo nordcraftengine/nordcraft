@@ -15,15 +15,26 @@ function clearSelectedElements() {
   })
 }
 
-export function markSelectedElement(node: Element | null) {
-  if (!node) {
+export function markSelectedElements(nodes: ReadonlyArray<Element>) {
+  if (nodes.length === 0) {
     clearSelectedElements()
     return
   }
 
-  if (!node.hasAttribute(DATA_ATTR_SELECTED)) {
-    clearSelectedElements()
+  const currentSelected = Array.from(
+    document.querySelectorAll(SELECTOR_SELECTED),
+  )
+  const isUnchanged =
+    currentSelected.length === nodes.length &&
+    nodes.every((node) => node.hasAttribute(DATA_ATTR_SELECTED))
 
+  if (isUnchanged) {
+    return
+  }
+
+  clearSelectedElements()
+
+  for (const node of nodes) {
     node.setAttribute(DATA_ATTR_SELECTED, 'true')
 
     const dataId = node.getAttribute(DATA_ATTR_ID)
@@ -35,4 +46,8 @@ export function markSelectedElement(node: Element | null) {
         })
     }
   }
+}
+
+export function markSelectedElement(node: Element | null) {
+  markSelectedElements(node ? [node] : [])
 }

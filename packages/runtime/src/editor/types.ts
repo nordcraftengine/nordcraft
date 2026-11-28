@@ -86,6 +86,7 @@ export type NordcraftPreviewEvent =
   | {
       type: 'selection'
       selectedNodeId: string | null
+      selectedNodeIds?: string[]
       repeatNodeIndex?: number | null
     }
   | {
@@ -96,6 +97,8 @@ export type NordcraftPreviewEvent =
   | {
       type: 'click' | 'mousemove' | 'mousedown' | 'dblclick'
       metaKey: boolean
+      shiftKey?: boolean
+      ctrlKey?: boolean
       x: number
       y: number
       buttons: number
@@ -114,8 +117,20 @@ export type NordcraftPreviewEvent =
       canvasTool: CanvasTool
     }
   | { type: 'insert-ended'; canceled?: true }
-  | { type: 'keydown'; key: string; altKey: boolean; metaKey: boolean }
-  | { type: 'keyup'; key: string; altKey: boolean; metaKey: boolean }
+  | {
+      type: 'keydown'
+      key: string
+      altKey: boolean
+      metaKey: boolean
+      shiftKey?: boolean
+    }
+  | {
+      type: 'keyup'
+      key: string
+      altKey: boolean
+      metaKey: boolean
+      shiftKey?: boolean
+    }
   | {
       type: 'get_computed_style'
       styles?: string[]
@@ -143,6 +158,7 @@ export type NordcraftPreviewEvent =
   | {
       type: 'preview_style'
       styles: Record<string, string> | null
+      perNodeStyles?: Record<string, Record<string, string>> | null
       theme?: {
         key: string
         value: Theme
@@ -170,6 +186,12 @@ export type NordcraftPreviewEvent =
     }
   | { type: 'capture_screenshot'; id: string; viewportWidth?: number }
   | { type: 'canvas_style'; css: string; bodyCss?: string }
+  | {
+      type: 'marquee_select'
+      rect: { left: number; top: number; width: number; height: number }
+      intersect?: boolean
+      final?: boolean
+    }
   | GetSnapTargetsMessage
 
 export type EditorPostMessageType =
@@ -181,6 +203,7 @@ export type EditorPostMessageType =
       type: 'selection'
       selectedNodeId: string | null
       repeatNodeIndex?: number | null
+      mode?: 'replace' | 'toggle'
     }
   | {
       type: 'highlight'
@@ -199,6 +222,7 @@ export type EditorPostMessageType =
   | {
       type: 'nodeMoved'
       copy: boolean
+      nodeIds?: string[]
       parent?: string | null
       index?: number
       slot?: string
@@ -276,6 +300,10 @@ export type EditorPostMessageType =
   | {
       type: 'selectionRect'
       rect: ReturnType<typeof getRectData>
+      rects?: Array<{
+        nodeId: string
+        rect: NonNullable<ReturnType<typeof getRectData>>
+      }>
     }
   | {
       type: 'highlightRect'
@@ -306,6 +334,12 @@ export type EditorPostMessageType =
       type: 'requestViewportWidth'
       width: number
     }
+  | {
+      type: 'marqueeSelection'
+      selectedNodeIds: string[]
+      final?: boolean
+    }
+  | { type: 'previewAck' }
   | SnapTargetsMessage
   | {
       type: 'wheel'
@@ -379,6 +413,8 @@ export type DragInsertState = {
   }
   selectedInsertAreaIndex?: number
   insertAreas?: Array<InsertArea>
+  multiDragNodeIds?: string[]
+  multiDragElements?: HTMLElement[]
   destroying: boolean
 }
 
