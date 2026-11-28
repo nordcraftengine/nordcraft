@@ -1,13 +1,17 @@
 import type { Component } from '@nordcraft/core'
 import { afterEach, beforeEach, describe, expect, it, test } from 'bun:test'
+import { signal } from '../signal/signal'
 import { handleCanvasPointerEvent } from './canvasClick'
 import { DATA_ATTR_SELECTED } from './const'
 import {
+  getCurrentComponent,
   getRepeatNodeIndex,
   markHighlightedTextNode,
   NC_EDITOR_HIGHLIGHTED_CLASS,
   stripNodeIdRepeatIndices,
+  updateConditionalElements,
 } from './dom'
+import type { EditorPostMessageType } from './types'
 
 describe('markHighlightedTextNode', () => {
   beforeEach(() => {
@@ -475,5 +479,258 @@ describe('getRepeatNodeIndex', () => {
     expect(getRepeatNodeIndex('0.0', item)).toBeNull()
 
     document.body.removeChild(parent)
+  })
+})
+
+describe('multi-select support', () => {
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  test('getCurrentComponent clears conditions on all selected nodes and their ancestors in design mode', () => {
+    const component: Component = {
+      name: 'conditional-comp',
+      nodes: {
+        root: {
+          type: 'element',
+          tag: 'div',
+          children: ['branchA', 'branchB', 'branchC'],
+        },
+        branchA: {
+          type: 'element',
+          tag: 'div',
+          condition: { type: 'value', value: false },
+          children: ['leafA'],
+        },
+        leafA: {
+          type: 'element',
+          tag: 'span',
+          condition: { type: 'value', value: false },
+        },
+        branchB: {
+          type: 'element',
+          tag: 'div',
+          condition: { type: 'value', value: false },
+        },
+        branchC: {
+          type: 'element',
+          tag: 'div',
+          condition: { type: 'value', value: false },
+        },
+      },
+    }
+
+    const result = getCurrentComponent(component, ['0.0.0', '0.1'], 'design')
+    expect(result).toEqual({
+      name: 'conditional-comp',
+      nodes: {
+        root: {
+          type: 'element',
+          tag: 'div',
+          children: ['branchA', 'branchB', 'branchC'],
+        },
+        branchA: {
+          type: 'element',
+          tag: 'div',
+          condition: undefined,
+          children: ['leafA'],
+        },
+        leafA: {
+          type: 'element',
+          tag: 'span',
+          condition: undefined,
+        },
+        branchB: {
+          type: 'element',
+          tag: 'div',
+          condition: undefined,
+        },
+        branchC: {
+          type: 'element',
+          tag: 'div',
+          condition: { type: 'value', value: false },
+        },
+      },
+    })
+  })
+
+  test('updateConditionalElements collects deduplicated union of conditional nodes for all selectedNodeIds', () => {
+    const component: Component = {
+      name: 'conditional-comp',
+      nodes: {
+        root: {
+          type: 'element',
+          tag: 'div',
+          children: ['branchA', 'branchB'],
+        },
+        branchA: {
+          type: 'element',
+          tag: 'div',
+          condition: { type: 'value', value: false },
+          children: ['leafA1', 'leafA2'],
+        },
+        leafA1: {
+          type: 'element',
+          tag: 'span',
+          condition: { type: 'value', value: false },
+        },
+        leafA2: {
+          type: 'element',
+          tag: 'span',
+        },
+        branchB: {
+          type: 'element',
+          tag: 'div',
+          condition: { type: 'value', value: false },
+        },
+      },
+    }
+
+    const showSignal = signal<{ displayedNodes: string[]; testMode: boolean }>({
+      displayedNodes: [],
+      testMode: false,
+    })
+
+    updateConditionalElements({
+      selectedNodeIds: ['0.0.0', '0.0.1', '0.1'],
+      component,
+      mode: 'design',
+      showSignal,
+    })
+
+    expect(showSignal.get()).toEqual({
+      displayedNodes: ['0.0.0', '0.0', '0.0.1', '0.1'],
+      testMode: false,
+    })
+  })
+
+  test('markHighlightedTextNode does not highlight a text node included in selectedNodeIds', () => {
+    document.body.innerHTML = `
+      <div id="App">
+        <span data-id="0.1" data-node-type="text">First</span>
+        <span data-id="0.2" data-node-type="text">Second</span>
+      </div>
+    `
+
+    markHighlightedTextNode({
+      highlightedNodeId: '0.2',
+      selectedNodeIds: ['0.1', '0.2'],
+    })
+
+    const span2 = document.querySelector('[data-id="0.2"]')
+    expect(span2?.classList.contains(NC_EDITOR_HIGHLIGHTED_CLASS)).toBe(false)
+  })
+
+  test('handleCanvasPointerEvent sends toggle selection on Shift+Click and ignores Shift+Click on empty area', () => {
+    const comp: Component = {
+      name: 'multi-comp',
+      nodes: {
+        root: {
+          type: 'element',
+          tag: 'div',
+          children: ['box1', 'box2'],
+        },
+        box1: {
+          type: 'element',
+          tag: 'div',
+          children: ['label1'],
+        },
+        label1: {
+          type: 'text',
+          value: { type: 'value', value: 'Hello' },
+        },
+        box2: {
+          type: 'element',
+          tag: 'div',
+        },
+      },
+    }
+
+    document.body.innerHTML = `
+      <div id="App">
+        <div data-id="0">
+          <div data-id="0.0"><span data-id="0.0.0" data-node-type="text">Hello</span></div>
+          <div data-id="0.1">Box 2</div>
+        </div>
+      </div>
+    `
+
+    const box1 = document.querySelector('[data-id="0.0"]')!
+    const box2 = document.querySelector('[data-id="0.1"]')!
+
+    const postedMessages: EditorPostMessageType[] = []
+    const originalPostMessage = window.parent.postMessage
+    window.parent.postMessage = ((msg: EditorPostMessageType) => {
+      postedMessages.push(msg)
+    }) as typeof window.parent.postMessage
+
+    try {
+      // Shift+Click on box2 sends mode: 'toggle'
+      document.elementsFromPoint = () => [box2]
+      handleCanvasPointerEvent({
+        event: { x: 10, y: 10, type: 'click', shiftKey: true },
+        mode: 'design',
+        component: comp,
+        selectedNodeIds: ['0.0'],
+        highlightedNodeId: '0.1',
+        metaKey: false,
+      })
+
+      // Shift+Meta+Click on box1 still toggles box1 (does not drill into text child)
+      document.elementsFromPoint = () => [box1]
+      handleCanvasPointerEvent({
+        event: { x: 10, y: 10, type: 'click', shiftKey: true, metaKey: true },
+        mode: 'design',
+        component: comp,
+        selectedNodeIds: ['0.0', '0.1'],
+        highlightedNodeId: '0.0',
+        metaKey: true,
+      })
+
+      // Shift+Click on empty area posts nothing
+      document.elementsFromPoint = () => []
+      handleCanvasPointerEvent({
+        event: { x: 10, y: 10, type: 'click', shiftKey: true },
+        mode: 'design',
+        component: comp,
+        selectedNodeIds: ['0.0'],
+        highlightedNodeId: null,
+        metaKey: false,
+      })
+
+      // Plain click on box2 sends mode: 'replace'
+      document.elementsFromPoint = () => [box2]
+      handleCanvasPointerEvent({
+        event: { x: 10, y: 10, type: 'click', shiftKey: false },
+        mode: 'design',
+        component: comp,
+        selectedNodeIds: ['0.0', '0.1'],
+        highlightedNodeId: '0.1',
+        metaKey: false,
+      })
+
+      expect(postedMessages).toEqual([
+        {
+          type: 'selection',
+          selectedNodeId: '0.1',
+          repeatNodeIndex: null,
+          mode: 'toggle',
+        },
+        {
+          type: 'selection',
+          selectedNodeId: '0.0',
+          repeatNodeIndex: null,
+          mode: 'toggle',
+        },
+        {
+          type: 'selection',
+          selectedNodeId: '0.1',
+          repeatNodeIndex: null,
+          mode: 'replace',
+        },
+      ])
+    } finally {
+      window.parent.postMessage = originalPostMessage
+    }
   })
 })
