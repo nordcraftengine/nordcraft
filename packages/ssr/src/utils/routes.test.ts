@@ -99,4 +99,53 @@ describe('splitRoutes', () => {
       aboutFormulas: {},
     })
   })
+
+  test('does not include project instructions in the output', () => {
+    const filesWithoutInstructions: ProjectFiles = {
+      components: {
+        HomePage: {
+          name: 'HomePage',
+          route: { path: [], query: {} },
+          nodes: {
+            root: {
+              type: 'element',
+              tag: 'div',
+              attrs: {},
+              style: {},
+              events: {},
+              classes: {},
+              children: [],
+            },
+          },
+          apis: {},
+          variables: {},
+          workflows: {},
+        },
+      },
+    }
+    const filesWithInstructions: ProjectFiles = {
+      ...filesWithoutInstructions,
+      instructions: {
+        AGENTS: {
+          description: 'Project conventions',
+          mode: 'always',
+          content: '# Conventions\nUse kebab-case for page routes.',
+        },
+      },
+    }
+
+    const result = splitRoutes({
+      branchName: 'main',
+      files: filesWithInstructions,
+      project,
+    })
+
+    expect(result).toEqual(
+      splitRoutes({
+        branchName: 'main',
+        files: filesWithoutInstructions,
+        project,
+      }),
+    )
+  })
 })

@@ -241,6 +241,22 @@ export function* searchProject({
       }
     }
 
+    if (context.files.instructions && ruleIndex.has('project-instruction')) {
+      for (const key in context.files.instructions) {
+        const instruction = context.files.instructions[key]
+        if (instruction) {
+          yield* visitNode(context, {
+            nodeType: 'project-instruction',
+            value: instruction,
+            instructionName: key,
+            path: ['instructions', key],
+            memo: context.memo,
+            files: context.files,
+          })
+        }
+      }
+    }
+
     if (ruleIndex.has('project-config')) {
       yield* visitNode(context, {
         nodeType: 'project-config',
@@ -363,6 +379,7 @@ function* visitNode(
     case 'formula':
     case 'project-action':
     case 'project-config':
+    case 'project-instruction':
     case 'project-theme':
     case 'project-theme-property':
     case 'project-package':

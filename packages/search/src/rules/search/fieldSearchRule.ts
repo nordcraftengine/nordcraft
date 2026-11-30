@@ -26,6 +26,7 @@ const ALL_NODE_TYPES_MAP: Record<NodeType['nodeType'], true> = {
   'project-action': true,
   'project-config': true,
   'project-formula': true,
+  'project-instruction': true,
   'project-package': true,
   'project-route': true,
   'project-theme': true,
@@ -361,17 +362,22 @@ export function createFieldSearchRule({
       )
         return
 
-      const target: Record<string, unknown> =
+      let target = value as Record<string, unknown>
+      if (
         nodeType === 'component-test-scenario' &&
         'scenarioKey' in data &&
         'component' in data
-          ? {
-              name: data.scenarioKey,
-              scenarioKey: data.scenarioKey,
-              component: data.component.name,
-              ...(value as Record<string, unknown>),
-            }
-          : (value as Record<string, unknown>)
+      ) {
+        target = {
+          name: data.scenarioKey,
+          scenarioKey: data.scenarioKey,
+          component: data.component.name,
+          ...target,
+        }
+      } else if (data.nodeType === 'project-instruction') {
+        // Instructions are keyed by name and have no name field of their own
+        target = { name: data.instructionName, ...target }
+      }
 
       let matchContext: any = null
       let matchedFieldName: string | null = null
