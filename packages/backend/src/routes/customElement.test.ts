@@ -268,7 +268,7 @@ describe('customElement font loading', () => {
   })
 })
 
-describe('customElement and customCode OPTIONS CORS preflight', () => {
+describe('customElement OPTIONS CORS preflight', () => {
   test('responds 204 with CORS headers to OPTIONS preflight without running fileLoaders', async () => {
     let fileLoaderCalls = 0
     const app = getApp({
@@ -279,10 +279,6 @@ describe('customElement and customCode OPTIONS CORS preflight', () => {
           await next()
         },
       ],
-      customCodeRouter: {
-        path: '/.toddle/custom-code/:pageName{.+.js}',
-        handler: (c) => c.text('ok'),
-      },
       pageLoader: {
         loader: () => undefined,
         urls: {
@@ -307,18 +303,6 @@ describe('customElement and customCode OPTIONS CORS preflight', () => {
     const customElementBare = await app.request(
       'https://toddle.toddle.site/.toddle/custom-element/my-widget.js',
       { method: 'OPTIONS' },
-    )
-
-    const customCodePreflight = await app.request(
-      'https://toddle.toddle.site/.toddle/custom-code/HomePage.js',
-      {
-        method: 'OPTIONS',
-        headers: {
-          Origin: 'https://example.com',
-          'Access-Control-Request-Method': 'GET',
-          'Access-Control-Request-Headers': 'Content-Type',
-        },
-      },
     )
 
     expect({
@@ -346,19 +330,6 @@ describe('customElement and customCode OPTIONS CORS preflight', () => {
         ),
         maxAge: customElementBare.headers.get('Access-Control-Max-Age'),
       },
-      customCodePreflight: {
-        status: customCodePreflight.status,
-        allowOrigin: customCodePreflight.headers.get(
-          'Access-Control-Allow-Origin',
-        ),
-        allowMethods: customCodePreflight.headers.get(
-          'Access-Control-Allow-Methods',
-        ),
-        allowHeaders: customCodePreflight.headers.get(
-          'Access-Control-Allow-Headers',
-        ),
-        maxAge: customCodePreflight.headers.get('Access-Control-Max-Age'),
-      },
     }).toEqual({
       fileLoaderCalls: 0,
       customElementPreflight: {
@@ -372,13 +343,6 @@ describe('customElement and customCode OPTIONS CORS preflight', () => {
         status: 204,
         allowOrigin: '*',
         allowMethods: 'GET,OPTIONS',
-        maxAge: '86400',
-      },
-      customCodePreflight: {
-        status: 204,
-        allowOrigin: '*',
-        allowMethods: 'GET,OPTIONS',
-        allowHeaders: 'Content-Type',
         maxAge: '86400',
       },
     })

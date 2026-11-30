@@ -71,15 +71,14 @@ export const getApp = <T extends Record<string, any>>(options: {
   )
   app.get('/.nordcraft/cookies/set-cookie', setCookieHandler)
 
-  const customElementCors = cors({
-    origin: '*',
-    allowMethods: ['GET', 'OPTIONS'],
-    maxAge: 86400,
-  })
-  app.options('/.toddle/custom-element/:filename{.+.js}', customElementCors)
-  if (options.customCodeRouter) {
-    app.options(options.customCodeRouter.path, customElementCors)
-  }
+  app.options(
+    '/.toddle/custom-element/:filename{.+.js}',
+    cors({
+      origin: '*',
+      allowMethods: ['GET', 'OPTIONS'],
+      maxAge: 86400,
+    }),
+  )
 
   // Load project info and all routes for endpoints below to use
   app.use(...options.fileLoaders)
