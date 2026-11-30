@@ -1,6 +1,7 @@
 import { initIsEqual } from '@nordcraft/ssr'
 import { Hono, type Handler, type MiddlewareHandler } from 'hono'
 import type { GetConnInfo } from 'hono/conninfo'
+import { cors } from 'hono/cors'
 import { poweredBy } from 'hono/powered-by'
 import { timing } from 'hono/timing'
 import type { HonoEnv } from '../hono'
@@ -69,6 +70,16 @@ export const getApp = <T extends Record<string, any>>(options: {
     ),
   )
   app.get('/.nordcraft/cookies/set-cookie', setCookieHandler)
+
+  const customElementCors = cors({
+    origin: '*',
+    allowMethods: ['GET', 'OPTIONS'],
+    maxAge: 86400,
+  })
+  app.options('/.toddle/custom-element/:filename{.+.js}', customElementCors)
+  if (options.customCodeRouter) {
+    app.options(options.customCodeRouter.path, customElementCors)
+  }
 
   // Load project info and all routes for endpoints below to use
   app.use(...options.fileLoaders)

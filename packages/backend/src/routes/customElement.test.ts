@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { Window } from 'happy-dom'
 import { Hono } from 'hono'
 import type { HonoEnv, HonoProject } from '../../hono'
+import { getApp } from '../app'
 import { customElement } from './customElement'
 
 const createTestComponent = (name = 'my-widget'): Component => ({
@@ -264,5 +265,122 @@ describe('customElement font loading', () => {
     expect(links).toEqual([
       'https://toddle.toddle.site/.toddle/fonts/stylesheet/css2?display=block&family=Inter+Tight%3Awght%40600',
     ])
+  })
+})
+
+describe('customElement and customCode OPTIONS CORS preflight', () => {
+  test('responds 204 with CORS headers to OPTIONS preflight without running fileLoaders', async () => {
+    let fileLoaderCalls = 0
+    const app = getApp({
+      getConnInfo: () => ({ remote: {} }),
+      fileLoaders: [
+        async (_c, next) => {
+          fileLoaderCalls++
+          await next()
+        },
+      ],
+      customCodeRouter: {
+        path: '/.toddle/custom-code/:pageName{.+.js}',
+        handler: (c) => c.text('ok'),
+      },
+      pageLoader: {
+        loader: () => undefined,
+        urls: {
+          pageStylesheetUrl: (name) => `/_static/${name}.css`,
+          customCodeUrl: (name) => `/_static/cc_${name}.js`,
+        },
+      },
+    })
+
+    const customElementPreflight = await app.request(
+      'https://toddle.toddle.site/.toddle/custom-element/my-widget.js',
+      {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://example.com',
+          'Access-Control-Request-Method': 'GET',
+          'Access-Control-Request-Headers': 'Content-Type',
+        },
+      },
+    )
+
+    const customElementBare = await app.request(
+      'https://toddle.toddle.site/.toddle/custom-element/my-widget.js',
+      { method: 'OPTIONS' },
+    )
+
+    const customCodePreflight = await app.request(
+      'https://toddle.toddle.site/.toddle/custom-code/HomePage.js',
+      {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://example.com',
+          'Access-Control-Request-Method': 'GET',
+          'Access-Control-Request-Headers': 'Content-Type',
+        },
+      },
+    )
+
+    expect({
+      fileLoaderCalls,
+      customElementPreflight: {
+        status: customElementPreflight.status,
+        allowOrigin: customElementPreflight.headers.get(
+          'Access-Control-Allow-Origin',
+        ),
+        allowMethods: customElementPreflight.headers.get(
+          'Access-Control-Allow-Methods',
+        ),
+        allowHeaders: customElementPreflight.headers.get(
+          'Access-Control-Allow-Headers',
+        ),
+        maxAge: customElementPreflight.headers.get('Access-Control-Max-Age'),
+      },
+      customElementBare: {
+        status: customElementBare.status,
+        allowOrigin: customElementBare.headers.get(
+          'Access-Control-Allow-Origin',
+        ),
+        allowMethods: customElementBare.headers.get(
+          'Access-Control-Allow-Methods',
+        ),
+        maxAge: customElementBare.headers.get('Access-Control-Max-Age'),
+      },
+      customCodePreflight: {
+        status: customCodePreflight.status,
+        allowOrigin: customCodePreflight.headers.get(
+          'Access-Control-Allow-Origin',
+        ),
+        allowMethods: customCodePreflight.headers.get(
+          'Access-Control-Allow-Methods',
+        ),
+        allowHeaders: customCodePreflight.headers.get(
+          'Access-Control-Allow-Headers',
+        ),
+        maxAge: customCodePreflight.headers.get('Access-Control-Max-Age'),
+      },
+    }).toEqual({
+      fileLoaderCalls: 0,
+      customElementPreflight: {
+        status: 204,
+        allowOrigin: '*',
+        allowMethods: 'GET,OPTIONS',
+        allowHeaders: 'Content-Type',
+        maxAge: '86400',
+      },
+      customElementBare: {
+        status: 204,
+        allowOrigin: '*',
+        allowMethods: 'GET,OPTIONS',
+        maxAge: '86400',
+      },
+      customCodePreflight: {
+        status: 204,
+        allowOrigin: '*',
+        allowMethods: 'GET,OPTIONS',
+        allowHeaders: 'Content-Type',
+        maxAge: '86400',
+      },
+    })
   })
 })
