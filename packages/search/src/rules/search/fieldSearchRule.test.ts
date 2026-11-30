@@ -611,4 +611,98 @@ describe('fieldSearchRule', () => {
     expect(results).toHaveLength(1)
     expect(results[0].path).toEqual(['components', 'ProfileCard'])
   })
+
+  describe('project instructions', () => {
+    const filesWithInstructions: ProjectFiles = {
+      components: {},
+      formulas: {},
+      instructions: {
+        AGENTS: {
+          description: 'Project conventions',
+          mode: 'always',
+          content: '# Conventions\nUse kebab-case for page routes.',
+        },
+        'brand-voice': {
+          description: 'Tone and wording rules for user-facing copy',
+          mode: 'onDemand',
+          agents: ['build'],
+          content: 'Write in a friendly tone.',
+        },
+        old: {
+          description: 'Outdated notes',
+          mode: 'never',
+          content: 'Ignore this.',
+        },
+      },
+    }
+
+    const search = (query: string) =>
+      Array.from(
+        searchProject({
+          withDetails: true,
+          files: filesWithInstructions,
+          rules: [createFieldSearchRule({ query })],
+        }),
+      )
+
+    test('it should find text in instruction content', () => {
+      expect(search('kebab')).toEqual([
+        {
+          path: ['instructions', 'AGENTS'],
+          details: {
+            context: {
+              before: '# Conventions\nUse ',
+              matched: 'kebab',
+              after: '-case for page routes.',
+            },
+            field: 'content',
+            nodeType: 'project-instruction',
+          },
+        },
+      ])
+    })
+
+    test('it should find text in instruction description', () => {
+      expect(search('wording')).toEqual([
+        {
+          path: ['instructions', 'brand-voice'],
+          details: {
+            context: {
+              before: 'Tone and ',
+              matched: 'wording',
+              after: ' rules for user-facing copy',
+            },
+            field: 'description',
+            nodeType: 'project-instruction',
+          },
+        },
+      ])
+    })
+
+    test('it should find an instruction by its name', () => {
+      expect(search('brand-voice')).toEqual([
+        {
+          path: ['instructions', 'brand-voice'],
+          details: {
+            context: { before: '', matched: 'brand-voice', after: '' },
+            field: 'name',
+            nodeType: 'project-instruction',
+          },
+        },
+      ])
+    })
+
+    test('it should find instructions with programmatic search', () => {
+      expect(search('<project-instruction>mode:"never"')).toEqual([
+        {
+          path: ['instructions', 'old'],
+          details: {
+            context: { before: '', matched: 'never', after: '' },
+            field: 'mode',
+            nodeType: 'project-instruction',
+          },
+        },
+      ])
+    })
+  })
 })

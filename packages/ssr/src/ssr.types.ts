@@ -60,6 +60,28 @@ export interface ProjectFiles<FormulaHandler = string> {
   }
   themes?: Record<string, Theme>
   services?: Record<string, ApiService>
+  /**
+   * Markdown instructions for the Nordcraft agent, keyed by name.
+   * Editor and agent data only. Never used at runtime.
+   */
+  instructions?: Record<string, ProjectInstruction>
+}
+
+export type InstructionAgentMode = 'build' | 'plan' | 'ask'
+
+export interface ProjectInstruction {
+  /** One or two sentences on what the file covers. The agent sees it. */
+  description: string
+  /**
+   * always: in the system prompt every turn.
+   * onDemand: listed, and loaded with loadSkill.
+   * never: disabled. Kept on the branch, ignored by the agent.
+   */
+  mode: 'always' | 'onDemand' | 'never'
+  /** Agent modes that get this file. Absent means all of them. */
+  agents?: InstructionAgentMode[]
+  /** Markdown. */
+  content: string
 }
 
 interface BaseApiService {

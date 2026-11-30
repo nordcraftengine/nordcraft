@@ -53,6 +53,8 @@ export async function findSearch(
           : {
               // Random generated ids are disabled for non-programmatic or exact matching
               'component-node': ['children'],
+              // Metadata words like "build" or "never" would match most instructions
+              'project-instruction': ['mode', 'agents'],
             },
     }),
   )

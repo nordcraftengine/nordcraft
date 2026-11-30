@@ -30,6 +30,7 @@ import type {
   ApiService,
   InstalledPackage,
   ProjectFiles,
+  ProjectInstruction,
   Route,
   ToddleProject,
 } from '@nordcraft/ssr'
@@ -273,6 +274,12 @@ export type ProjectRoute = {
   routeName: string
 } & Base
 
+export type ProjectInstructionNode = {
+  nodeType: 'project-instruction'
+  value: ProjectInstruction
+  instructionName: string
+} & Base
+
 export type ComponentNode = {
   nodeType: 'component'
   value: Component
@@ -499,6 +506,7 @@ export type NodeType =
   | ProjectApiService
   | ProjectConfigNode
   | ProjectFormulaNode
+  | ProjectInstructionNode
   | ProjectRoute
   | ProjectThemeNode
   | ProjectThemePropertyNode
