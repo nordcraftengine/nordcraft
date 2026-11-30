@@ -243,14 +243,17 @@ export function* searchProject({
 
     if (context.files.instructions && ruleIndex.has('project-instruction')) {
       for (const key in context.files.instructions) {
-        yield* visitNode(context, {
-          nodeType: 'project-instruction',
-          value: context.files.instructions[key],
-          instructionName: key,
-          path: ['instructions', key],
-          memo: context.memo,
-          files: context.files,
-        })
+        const instruction = context.files.instructions[key]
+        if (instruction) {
+          yield* visitNode(context, {
+            nodeType: 'project-instruction',
+            value: instruction,
+            instructionName: key,
+            path: ['instructions', key],
+            memo: context.memo,
+            files: context.files,
+          })
+        }
       }
     }
 

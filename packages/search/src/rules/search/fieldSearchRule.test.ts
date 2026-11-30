@@ -692,6 +692,42 @@ describe('fieldSearchRule', () => {
       ])
     })
 
+    test('it should skip empty instruction entries', () => {
+      expect(
+        Array.from(
+          searchProject({
+            withDetails: true,
+            files: {
+              components: {},
+              instructions: {
+                AGENTS: {
+                  description: 'Project conventions',
+                  mode: 'always',
+                  content: 'Use kebab-case for page routes.',
+                },
+                removed: null,
+                missing: undefined,
+              },
+            },
+            rules: [createFieldSearchRule({ query: 'kebab' })],
+          }),
+        ),
+      ).toEqual([
+        {
+          path: ['instructions', 'AGENTS'],
+          details: {
+            context: {
+              before: 'Use ',
+              matched: 'kebab',
+              after: '-case for page routes.',
+            },
+            field: 'content',
+            nodeType: 'project-instruction',
+          },
+        },
+      ])
+    })
+
     test('it should find instructions with programmatic search', () => {
       expect(search('<project-instruction>mode:"never"')).toEqual([
         {

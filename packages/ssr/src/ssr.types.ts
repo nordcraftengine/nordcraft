@@ -64,7 +64,7 @@ export interface ProjectFiles<FormulaHandler = string> {
    * Markdown instructions for the Nordcraft agent, keyed by name.
    * Editor and agent data only. Never used at runtime.
    */
-  instructions?: Record<string, ProjectInstruction>
+  instructions?: Partial<Record<string, Nullable<ProjectInstruction>>>
 }
 
 export type InstructionAgentMode = 'build' | 'plan' | 'ask'
