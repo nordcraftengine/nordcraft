@@ -45,7 +45,7 @@ describe('findSearch', () => {
     })
 
     test('programmatic search still matches the mode field', async () => {
-      expect(await search('<project-instruction>mode:"never"')).toEqual([
+      expect(await search('is:project-instruction "never"')).toEqual([
         {
           id: 'test',
           results: [

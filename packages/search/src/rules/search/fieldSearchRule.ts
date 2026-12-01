@@ -458,6 +458,26 @@ function matchFreetextOnNode(options: {
     }
     const v = target[k]
     if (
+      nodeType === 'component' &&
+      k === 'meta' &&
+      typeof v === 'object' &&
+      v !== null &&
+      !Array.isArray(v) &&
+      'description' in v
+    ) {
+      const descMatch = evaluateFreetextOnValue(
+        (v as Record<string, unknown>).description,
+        prepared,
+        'meta.description',
+      )
+      if (descMatch) {
+        return {
+          ...descMatch,
+          field: descMatch.field ?? 'meta.description',
+        }
+      }
+    }
+    if (
       nodeType === 'component-test-scenario' &&
       typeof v === 'object' &&
       v !== null &&

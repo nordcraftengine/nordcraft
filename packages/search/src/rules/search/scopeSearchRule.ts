@@ -16,6 +16,8 @@ const COLLECTION_ALIASES: Readonly<Record<string, string>> = {
   themes: 'themes',
   package: 'packages',
   packages: 'packages',
+  instruction: 'instructions',
+  instructions: 'instructions',
   config: 'config',
 }
 

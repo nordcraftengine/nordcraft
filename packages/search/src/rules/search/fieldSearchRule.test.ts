@@ -1528,7 +1528,7 @@ describe('fieldSearchRule & structured search', () => {
         files: filesWithScenario,
         rules: [
           createFieldSearchRule({
-            query: '<component-test-scenario>name:"adminUser"',
+            query: 'is:component-test-scenario "adminUser"',
           }),
         ],
       }),
@@ -1549,7 +1549,7 @@ describe('fieldSearchRule & structured search', () => {
         files: filesWithScenario,
         rules: [
           createFieldSearchRule({
-            query: '<component-test-scenario>component:"UserProfile"',
+            query: 'is:component-test-scenario "UserProfile"',
           }),
         ],
       }),
@@ -1562,7 +1562,7 @@ describe('fieldSearchRule & structured search', () => {
         files: filesWithScenario,
         rules: [
           createFieldSearchRule({
-            query: '<component-test-scenario>attributes.role:"admin"',
+            query: 'is:component-test-scenario "admin"',
           }),
         ],
       }),
@@ -1630,8 +1630,7 @@ describe('fieldSearchRule & structured search', () => {
         files: filesWithMeta,
         rules: [
           createFieldSearchRule({
-            query:
-              '<component>meta.description:"Displays a user avatar and profile details"',
+            query: 'is:component "Displays a user avatar and profile details"',
           }),
         ],
       }),
@@ -1757,7 +1756,7 @@ describe('fieldSearchRule & structured search', () => {
     })
 
     test('it should find instructions with programmatic search', () => {
-      expect(search('<project-instruction>mode:"never"')).toEqual([
+      expect(search('is:project-instruction "never"')).toEqual([
         {
           path: ['instructions', 'old'],
           details: {

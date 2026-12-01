@@ -48,7 +48,9 @@ export async function findSearch(
       withDetails: options.withDetails ?? true,
       skippedFields:
         (query.startsWith('<') && query.includes('>')) ||
-        (query.startsWith('"') && query.endsWith('"'))
+        (query.startsWith('"') && query.endsWith('"')) ||
+        query.startsWith('is:') ||
+        query.startsWith('type:')
           ? {}
           : {
               // Random generated ids are disabled for non-programmatic or exact matching

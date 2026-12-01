@@ -79,8 +79,14 @@ export function getNodeTypesForTypeFilter(
       return ['formula']
     case 'component-formula':
       return ['component-formula']
+    case 'test-scenario':
+    case 'component-test-scenario':
+      return ['component-test-scenario']
     case 'project-formula':
       return ['project-formula']
+    case 'instruction':
+    case 'project-instruction':
+      return ['project-instruction']
     case 'project-config':
       return ['project-config']
     case 'action-custom-model-argument':
@@ -150,6 +156,10 @@ export function matchTypeFilter(
       return data.nodeType === 'style-variant'
     case 'context':
       return data.nodeType === 'component-context'
+    case 'test-scenario':
+      return data.nodeType === 'component-test-scenario'
+    case 'instruction':
+      return data.nodeType === 'project-instruction'
     default:
       return data.nodeType === token.value
   }
