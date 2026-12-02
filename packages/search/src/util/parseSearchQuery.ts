@@ -56,9 +56,7 @@ export interface FreeTextToken {
 }
 
 export type SearchQueryToken =
-  | NodeSelectorToken
-  | ReferenceToken
-  | FreeTextToken
+  NodeSelectorToken | ReferenceToken | FreeTextToken
 
 const REFERENCE_KIND_ALIASES: Readonly<Record<string, ReferenceTargetKind>> = {
   component: 'component',
