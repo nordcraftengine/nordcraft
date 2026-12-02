@@ -1314,7 +1314,7 @@ describe('fieldSearchRule & structured search', () => {
     })
   })
 
-  test('it never matches [object Object] in freetext or regex search', () => {
+  test('it never matches [object Object] in free text or regex search', () => {
     const objectTextResults = Array.from(
       searchProject({
         withDetails: true,
@@ -1336,7 +1336,7 @@ describe('fieldSearchRule & structured search', () => {
     })
   })
 
-  test('it preserves freetext, exact quote, regex, and comma-array search', () => {
+  test('it preserves free text, exact quote, regex, and comma-array search', () => {
     const exactMatch = Array.from(
       searchProject({
         withDetails: true,

@@ -2,22 +2,22 @@ import { describe, expect, test } from 'bun:test'
 import { parseSearchQuery, type SearchQueryToken } from './parseSearchQuery'
 
 describe('parseSearchQuery', () => {
-  test('it parses simple strings as a freetext token', () => {
+  test('it parses simple strings as a free text token', () => {
     const result = parseSearchQuery('Some string')
     expect(result).toEqual([
       {
-        kind: 'freetext',
+        kind: 'freeText',
         value: 'Some string',
         exact: false,
       },
     ] satisfies SearchQueryToken[])
   })
 
-  test('it parses quoted strings as an exact freetext token', () => {
+  test('it parses quoted strings as an exact free text token', () => {
     const result = parseSearchQuery('"Some string"')
     expect(result).toEqual([
       {
-        kind: 'freetext',
+        kind: 'freeText',
         value: 'Some string',
         exact: true,
       },
@@ -28,7 +28,7 @@ describe('parseSearchQuery', () => {
     const result = parseSearchQuery('/some string/i')
     expect(result).toEqual([
       {
-        kind: 'freetext',
+        kind: 'freeText',
         value: /some string/i,
         exact: false,
       },
@@ -39,18 +39,18 @@ describe('parseSearchQuery', () => {
     const result = parseSearchQuery('/Some string/')
     expect(result).toEqual([
       {
-        kind: 'freetext',
+        kind: 'freeText',
         value: /Some string/,
         exact: false,
       },
     ] satisfies SearchQueryToken[])
   })
 
-  test('it parses Variable,my-var as a freetext literal', () => {
+  test('it parses Variable,my-var as a free text literal', () => {
     const result = parseSearchQuery('Variable,my-var')
     expect(result).toEqual([
       {
-        kind: 'freetext',
+        kind: 'freeText',
         value: 'Variable,my-var',
         exact: false,
       },
@@ -206,7 +206,7 @@ describe('parseSearchQuery', () => {
     ] satisfies SearchQueryToken[])
   })
 
-  test('it parses selector and freetext tokens together', () => {
+  test('it parses selector and free text tokens together', () => {
     const result = parseSearchQuery('<button.primary> Submit form')
     expect(result).toEqual([
       {
@@ -217,20 +217,20 @@ describe('parseSearchQuery', () => {
         attributes: [],
       },
       {
-        kind: 'freetext',
+        kind: 'freeText',
         value: 'Submit form',
         exact: false,
       },
     ] satisfies SearchQueryToken[])
   })
 
-  test('it falls back to freetext for unrecognized @ or key:value strings', () => {
+  test('it falls back to free text for unrecognized @ or key:value strings', () => {
     const result = parseSearchQuery(
       '@nordcraft/metadata @node:root @formula-arg:fn/x @api-input:api/in @animation:fade background: red',
     )
     expect(result).toEqual([
       {
-        kind: 'freetext',
+        kind: 'freeText',
         value:
           '@nordcraft/metadata @node:root @formula-arg:fn/x @api-input:api/in @animation:fade background: red',
         exact: false,

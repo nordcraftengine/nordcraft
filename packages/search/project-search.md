@@ -2,7 +2,7 @@
 
 Query syntax supported by `@nordcraft/search` (`findSearch`, `createSearchRules`, `parseSearchQuery`).
 
-Queries combine **references (`@<kind>:<target>`)**, **node selectors (`<...>`)**, **freetext**, and **regex**. Multiple tokens in a query are ANDed together.
+Queries combine **references (`@<kind>:<target>`)**, **node selectors (`<...>`)**, **free text**, and **regex**. Multiple tokens in a query are ANDed together.
 
 ---
 
@@ -62,9 +62,9 @@ Query `component-node` items with CSS-like selectors. Tag, `#id`, and `.class` d
 
 ---
 
-## Freetext & Regex
+## Free text & Regex
 
-Anything that does not parse as a structured token is searched as freetext across node fields:
+Anything that does not parse as a structured token is searched as free text across node fields:
 
 - **Substring**: `Submit order`, `Variables, isOpen` *(case-insensitive)*
 - **Exact**: `"myFormula"`, `"<div>"` *(case-insensitive exact field match; also escapes structured syntax)*

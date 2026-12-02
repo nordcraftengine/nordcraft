@@ -2,7 +2,7 @@ import { isDefined } from '@nordcraft/core'
 import type { NodeType, SearchRule } from '../../types'
 import {
   parseSearchQuery,
-  type FreetextToken,
+  type FreeTextToken,
   type SearchQueryToken,
 } from '../../util/parseSearchQuery'
 import { matchNodeSelector } from './nodeSelectorSearchRule'
@@ -197,9 +197,9 @@ function matchString(
   return false
 }
 
-function evaluateFreetextOnValue(
+function evaluateFreeTextOnValue(
   val: unknown,
-  token: FreetextToken,
+  token: FreeTextToken,
   key?: string,
 ): MatchResult {
   if (token.value instanceof RegExp) {
@@ -210,7 +210,7 @@ function evaluateFreetextOnValue(
 
 function matchMetadataComments(
   metadata: unknown,
-  token: FreetextToken,
+  token: FreeTextToken,
 ): MatchResult {
   if (typeof metadata !== 'object' || metadata === null) {
     return false
@@ -225,7 +225,7 @@ function matchMetadataComments(
     if (typeof entry === 'object' && entry !== null) {
       const text = (entry as Record<string, unknown>).text
       if (typeof text === 'string') {
-        const m = evaluateFreetextOnValue(text, token, 'comments')
+        const m = evaluateFreeTextOnValue(text, token, 'comments')
         if (m) {
           return { ...m, field: 'comments' }
         }
@@ -235,9 +235,9 @@ function matchMetadataComments(
   return false
 }
 
-function matchFreetextOnNode(options: {
+function matchFreeTextOnNode(options: {
   data: NodeType
-  token: FreetextToken
+  token: FreeTextToken
   skippedFields?: Record<string, string[]>
   allowChildTextMatch: boolean
 }): MatchResult {
@@ -266,7 +266,7 @@ function matchFreetextOnNode(options: {
 
   // Unwrap synthetic wrapper NodeTypes so their actual user-facing fields are searched
   if (nodeType === 'component-event') {
-    const nameMatch = evaluateFreetextOnValue(
+    const nameMatch = evaluateFreeTextOnValue(
       data.value.event.name,
       token,
       'name',
@@ -278,12 +278,12 @@ function matchFreetextOnNode(options: {
   }
 
   if (nodeType === 'project-theme-property') {
-    const keyMatch = evaluateFreetextOnValue(data.value.key, token, 'key')
+    const keyMatch = evaluateFreeTextOnValue(data.value.key, token, 'key')
     if (keyMatch) {
       return { ...keyMatch, field: 'key' }
     }
     const propDef = data.value.value
-    const initMatch = evaluateFreetextOnValue(
+    const initMatch = evaluateFreeTextOnValue(
       propDef.initialValue,
       token,
       'initialValue',
@@ -291,7 +291,7 @@ function matchFreetextOnNode(options: {
     if (initMatch) {
       return { ...initMatch, field: 'initialValue' }
     }
-    const descMatch = evaluateFreetextOnValue(
+    const descMatch = evaluateFreeTextOnValue(
       propDef.description,
       token,
       'description',
@@ -325,7 +325,7 @@ function matchFreetextOnNode(options: {
       !Array.isArray(v) &&
       'description' in v
     ) {
-      const descMatch = evaluateFreetextOnValue(
+      const descMatch = evaluateFreeTextOnValue(
         (v as Record<string, unknown>).description,
         token,
         'meta.description',
@@ -345,7 +345,7 @@ function matchFreetextOnNode(options: {
     ) {
       for (const subKey in v) {
         const subVal = (v as Record<string, unknown>)[subKey]
-        const subMatch = evaluateFreetextOnValue(subVal, token, subKey)
+        const subMatch = evaluateFreeTextOnValue(subVal, token, subKey)
         if (subMatch) {
           return {
             ...subMatch,
@@ -356,7 +356,7 @@ function matchFreetextOnNode(options: {
       continue
     }
     if (v === null && nodeType === 'formula' && k === 'value') {
-      const m = evaluateFreetextOnValue('null', token, k)
+      const m = evaluateFreeTextOnValue('null', token, k)
       if (m) {
         return { ...m, field: k }
       }
@@ -369,7 +369,7 @@ function matchFreetextOnNode(options: {
     ) {
       continue
     }
-    const fieldMatch = evaluateFreetextOnValue(v, token, k)
+    const fieldMatch = evaluateFreeTextOnValue(v, token, k)
     if (fieldMatch) {
       return {
         ...fieldMatch,
@@ -391,7 +391,7 @@ function matchFreetextOnNode(options: {
     for (const childId of data.value.children ?? []) {
       const childNode = compNodes?.[childId]
       if (childNode?.type === 'text' && childNode.value.type === 'value') {
-        const textMatch = evaluateFreetextOnValue(
+        const textMatch = evaluateFreeTextOnValue(
           childNode.value.value,
           token,
           'children',
@@ -423,7 +423,7 @@ function computeTargetNodeTypes(
       case 'reference':
         tokenTypes = getNodeTypesForReference(token)
         break
-      case 'freetext':
+      case 'freeText':
         tokenTypes = null
         break
     }
@@ -504,18 +504,18 @@ export function createFieldSearchRule({
             }
             break
           }
-          case 'freetext': {
-            const freetextRes = matchFreetextOnNode({
+          case 'freeText': {
+            const freeTextRes = matchFreeTextOnNode({
               data,
               token,
               skippedFields,
               allowChildTextMatch: hasSelectorToken,
             })
-            if (!freetextRes) {
+            if (!freeTextRes) {
               return
             }
-            matchContext = freetextRes.context
-            matchedFieldName = freetextRes.field ?? matchedFieldName
+            matchContext = freeTextRes.context
+            matchedFieldName = freeTextRes.field ?? matchedFieldName
             break
           }
         }

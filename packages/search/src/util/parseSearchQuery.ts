@@ -49,8 +49,8 @@ export interface ReferenceToken {
   segments: SegmentMatcher[]
 }
 
-export interface FreetextToken {
-  kind: 'freetext'
+export interface FreeTextToken {
+  kind: 'freeText'
   value: string | RegExp
   exact: boolean
 }
@@ -58,7 +58,7 @@ export interface FreetextToken {
 export type SearchQueryToken =
   | NodeSelectorToken
   | ReferenceToken
-  | FreetextToken
+  | FreeTextToken
 
 const REFERENCE_KIND_ALIASES: Readonly<Record<string, ReferenceTargetKind>> = {
   component: 'component',
@@ -611,10 +611,10 @@ function tryParseStructuralToken(raw: string): SearchQueryToken | null {
     }
   }
 
-  // 3. Quoted exact freetext token ("..." or '...')
+  // 3. Quoted exact free text token ("..." or '...')
   if (isQuoted(raw)) {
     return {
-      kind: 'freetext',
+      kind: 'freeText',
       value: raw.slice(1, -1),
       exact: true,
     }
@@ -624,7 +624,7 @@ function tryParseStructuralToken(raw: string): SearchQueryToken | null {
   const regex = tryParseRegexLiteral(raw)
   if (regex) {
     return {
-      kind: 'freetext',
+      kind: 'freeText',
       value: regex,
       exact: false,
     }
@@ -634,7 +634,7 @@ function tryParseStructuralToken(raw: string): SearchQueryToken | null {
 }
 
 /**
- * Parses a search query string into structured and freetext tokens.
+ * Parses a search query string into structured and free text tokens.
  */
 export function parseSearchQuery(query: string): SearchQueryToken[] {
   const trimmed = query.trim()
@@ -647,7 +647,7 @@ export function parseSearchQuery(query: string): SearchQueryToken[] {
   if (wholeRegex) {
     return [
       {
-        kind: 'freetext',
+        kind: 'freeText',
         value: wholeRegex,
         exact: false,
       },
@@ -658,7 +658,7 @@ export function parseSearchQuery(query: string): SearchQueryToken[] {
   if (isQuoted(trimmed) && !trimmed.slice(1, -1).includes(trimmed[0])) {
     return [
       {
-        kind: 'freetext',
+        kind: 'freeText',
         value: trimmed.slice(1, -1),
         exact: true,
       },
@@ -672,7 +672,7 @@ export function parseSearchQuery(query: string): SearchQueryToken[] {
   const flushFreetext = () => {
     if (pendingFreetextParts.length > 0) {
       tokens.push({
-        kind: 'freetext',
+        kind: 'freeText',
         value: pendingFreetextParts.join(' '),
         exact: false,
       })
