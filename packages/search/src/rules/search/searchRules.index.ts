@@ -7,8 +7,6 @@ export {
   getNodeTypesForReference,
   matchReferenceToken,
 } from './referenceSearchRule'
-export { matchScopeToken } from './scopeSearchRule'
-export { getNodeTypesForTypeFilter, matchTypeFilter } from './typeSearchRule'
 
 export function createSearchRules(options: {
   query: string

@@ -17,7 +17,6 @@ export interface NodeAttributeMatcher {
 
 export interface NodeSelectorToken {
   kind: 'selector'
-  exclude: boolean
   nodeKind?: 'element' | 'component' | 'slot' | 'text'
   name?: SegmentMatcher
   package?: SegmentMatcher
@@ -45,27 +44,13 @@ export type ReferenceTargetKind =
 
 export interface ReferenceToken {
   kind: 'reference'
-  exclude: boolean
   targetKind: ReferenceTargetKind
   rootScoped: boolean
   segments: SegmentMatcher[]
 }
 
-export interface ScopeToken {
-  kind: 'scope'
-  exclude: boolean
-  segments: SegmentMatcher[]
-}
-
-export interface TypeFilterToken {
-  kind: 'type'
-  exclude: boolean
-  value: string
-}
-
 export interface FreetextToken {
   kind: 'freetext'
-  exclude: boolean
   value: string | RegExp
   exact: boolean
 }
@@ -73,8 +58,6 @@ export interface FreetextToken {
 export type SearchQueryToken =
   | NodeSelectorToken
   | ReferenceToken
-  | ScopeToken
-  | TypeFilterToken
   | FreetextToken
 
 const REFERENCE_KIND_ALIASES: Readonly<Record<string, ReferenceTargetKind>> = {
@@ -100,63 +83,6 @@ const REFERENCE_KIND_ALIASES: Readonly<Record<string, ReferenceTargetKind>> = {
   'style-var': 'css',
   package: 'package',
 }
-
-const VALID_TYPE_FILTERS: ReadonlySet<string> = new Set([
-  'action',
-  'action-custom-model-argument',
-  'action-custom-model-event',
-  'action-model',
-  'animation',
-  'api',
-  'api-service',
-  'attr',
-  'attribute',
-  'component',
-  'component-api',
-  'component-api-input',
-  'component-attribute',
-  'component-context',
-  'component-event',
-  'component-formula',
-  'component-instance',
-  'component-node',
-  'component-node-attribute',
-  'component-test-scenario',
-  'component-variable',
-  'component-workflow',
-  'context',
-  'custom-property',
-  'element',
-  'event',
-  'formula',
-  'instruction',
-  'node',
-  'package',
-  'page',
-  'project-action',
-  'project-config',
-  'project-formula',
-  'project-instruction',
-  'project-package',
-  'project-route',
-  'project-theme',
-  'project-theme-property',
-  'route',
-  'service',
-  'slot',
-  'style',
-  'style-declaration',
-  'style-variable',
-  'style-variant',
-  'test-scenario',
-  'text',
-  'text-node',
-  'theme',
-  'var',
-  'variable',
-  'variant',
-  'workflow',
-])
 
 function isQuoted(str: string): boolean {
   return (
@@ -403,10 +329,7 @@ function parseAttributeBlock(
   return matcher
 }
 
-function parseSelectorToken(
-  inner: string,
-  exclude: boolean,
-): NodeSelectorToken | null {
+function parseSelectorToken(inner: string): NodeSelectorToken | null {
   const trimmed = inner.trim()
   if (!trimmed) {
     return null
@@ -575,7 +498,6 @@ function parseSelectorToken(
 
   const token: NodeSelectorToken = {
     kind: 'selector',
-    exclude,
     classes,
     attributes,
   }
@@ -619,7 +541,7 @@ function tokenizeRawQuery(query: string): string[] {
       continue
     }
 
-    if (ch === '<' && (current === '' || current === '-')) {
+    if (ch === '<' && current === '') {
       angleDepth = 1
       current += ch
       continue
@@ -656,20 +578,17 @@ function tokenizeRawQuery(query: string): string[] {
 }
 
 function tryParseStructuralToken(raw: string): SearchQueryToken | null {
-  const exclude = raw.startsWith('-') && raw.length > 1
-  const body = exclude ? raw.slice(1) : raw
-
   // 1. Selector <...>
-  if (body.startsWith('<') && body.endsWith('>') && body.length >= 2) {
-    const parsedSelector = parseSelectorToken(body.slice(1, -1), exclude)
+  if (raw.startsWith('<') && raw.endsWith('>') && raw.length >= 2) {
+    const parsedSelector = parseSelectorToken(raw.slice(1, -1))
     if (parsedSelector) {
       return parsedSelector
     }
   }
 
-  // 2. Reference @<kind>:<target> or ref:<kind>:<target>
-  if (body.startsWith('@') || body.toLowerCase().startsWith('ref:')) {
-    const rest = body.startsWith('@') ? body.slice(1) : body.slice(4)
+  // 2. Reference @<kind>:<target>
+  if (raw.startsWith('@')) {
+    const rest = raw.slice(1)
     const colonIdx = rest.indexOf(':')
     if (colonIdx > 0) {
       const rawKind = rest.slice(0, colonIdx).toLowerCase()
@@ -683,7 +602,6 @@ function tryParseStructuralToken(raw: string): SearchQueryToken | null {
         if (segments.length > 0) {
           return {
             kind: 'reference',
-            exclude,
             targetKind,
             rootScoped,
             segments,
@@ -693,51 +611,20 @@ function tryParseStructuralToken(raw: string): SearchQueryToken | null {
     }
   }
 
-  // 3. Scope in:<target>
-  if (body.toLowerCase().startsWith('in:') && body.length > 3) {
-    const targetStr = body.slice(3)
-    const { segments } = splitPathSegmentMatchers(targetStr, 'prefix')
-    if (segments.length > 0) {
-      return {
-        kind: 'scope',
-        exclude,
-        segments,
-      }
-    }
-  }
-
-  // 4. Entity type is:<type> or type:<type>
-  if (
-    body.toLowerCase().startsWith('is:') ||
-    body.toLowerCase().startsWith('type:')
-  ) {
-    const colonIdx = body.indexOf(':')
-    const typeValue = unquote(body.slice(colonIdx + 1)).toLowerCase()
-    if (VALID_TYPE_FILTERS.has(typeValue)) {
-      return {
-        kind: 'type',
-        exclude,
-        value: typeValue,
-      }
-    }
-  }
-
-  // 5. Quoted exact freetext token ("..." or '...')
-  if (isQuoted(body)) {
+  // 3. Quoted exact freetext token ("..." or '...')
+  if (isQuoted(raw)) {
     return {
       kind: 'freetext',
-      exclude,
-      value: body.slice(1, -1),
+      value: raw.slice(1, -1),
       exact: true,
     }
   }
 
-  // 6. Regex token (/.../)
-  const regex = tryParseRegexLiteral(body)
+  // 4. Regex token (/.../)
+  const regex = tryParseRegexLiteral(raw)
   if (regex) {
     return {
       kind: 'freetext',
-      exclude,
       value: regex,
       exact: false,
     }
@@ -761,7 +648,6 @@ export function parseSearchQuery(query: string): SearchQueryToken[] {
     return [
       {
         kind: 'freetext',
-        exclude: false,
         value: wholeRegex,
         exact: false,
       },
@@ -773,7 +659,6 @@ export function parseSearchQuery(query: string): SearchQueryToken[] {
     return [
       {
         kind: 'freetext',
-        exclude: false,
         value: trimmed.slice(1, -1),
         exact: true,
       },
@@ -788,7 +673,6 @@ export function parseSearchQuery(query: string): SearchQueryToken[] {
     if (pendingFreetextParts.length > 0) {
       tokens.push({
         kind: 'freetext',
-        exclude: false,
         value: pendingFreetextParts.join(' '),
         exact: false,
       })

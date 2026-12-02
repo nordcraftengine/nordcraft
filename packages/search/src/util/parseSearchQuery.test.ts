@@ -7,7 +7,6 @@ describe('parseSearchQuery', () => {
     expect(result).toEqual([
       {
         kind: 'freetext',
-        exclude: false,
         value: 'Some string',
         exact: false,
       },
@@ -19,7 +18,6 @@ describe('parseSearchQuery', () => {
     expect(result).toEqual([
       {
         kind: 'freetext',
-        exclude: false,
         value: 'Some string',
         exact: true,
       },
@@ -31,7 +29,6 @@ describe('parseSearchQuery', () => {
     expect(result).toEqual([
       {
         kind: 'freetext',
-        exclude: false,
         value: /some string/i,
         exact: false,
       },
@@ -43,7 +40,6 @@ describe('parseSearchQuery', () => {
     expect(result).toEqual([
       {
         kind: 'freetext',
-        exclude: false,
         value: /Some string/,
         exact: false,
       },
@@ -55,7 +51,6 @@ describe('parseSearchQuery', () => {
     expect(result).toEqual([
       {
         kind: 'freetext',
-        exclude: false,
         value: 'Variable,my-var',
         exact: false,
       },
@@ -67,7 +62,6 @@ describe('parseSearchQuery', () => {
     expect(result).toEqual([
       {
         kind: 'selector',
-        exclude: false,
         nodeKind: 'element',
         name: { value: 'div', matchType: 'exact' },
         classes: [],
@@ -83,7 +77,6 @@ describe('parseSearchQuery', () => {
     expect(result).toEqual([
       {
         kind: 'selector',
-        exclude: false,
         nodeKind: 'element',
         name: { value: 'div', matchType: 'exact' },
         id: { value: 'hero', matchType: 'exact' },
@@ -107,7 +100,6 @@ describe('parseSearchQuery', () => {
     expect(result).toEqual([
       {
         kind: 'selector',
-        exclude: false,
         nodeKind: 'component',
         name: { value: 'Button', matchType: 'exact' },
         classes: [],
@@ -115,7 +107,6 @@ describe('parseSearchQuery', () => {
       },
       {
         kind: 'selector',
-        exclude: false,
         nodeKind: 'component',
         package: { value: 'ui', matchType: 'prefix' },
         name: { value: 'Card', matchType: 'prefix' },
@@ -124,7 +115,6 @@ describe('parseSearchQuery', () => {
       },
       {
         kind: 'selector',
-        exclude: false,
         nodeKind: 'component',
         name: { value: 'ui-', matchType: 'prefix' },
         classes: [],
@@ -132,7 +122,6 @@ describe('parseSearchQuery', () => {
       },
       {
         kind: 'selector',
-        exclude: false,
         nodeKind: 'component',
         name: { value: 'My Modal', matchType: 'exact' },
         classes: [],
@@ -148,7 +137,6 @@ describe('parseSearchQuery', () => {
     expect(result).toEqual([
       {
         kind: 'selector',
-        exclude: false,
         classes: [],
         attributes: [
           { namespace: 'style', name: 'display', operator: '=', value: 'flex' },
@@ -161,12 +149,11 @@ describe('parseSearchQuery', () => {
 
   test('it parses reference queries with prefix, exact quoted, and wildcard segments', () => {
     const result = parseSearchQuery(
-      '@workflow:"Broadcaster"/"Emit event" @component:ui- @component:"ui-" @component:*button* @event:* @formula:/formatDate ref:component:Button',
+      '@workflow:"Broadcaster"/"Emit event" @component:ui- @component:"ui-" @component:*button* @event:* @formula:/formatDate',
     )
     expect(result).toEqual([
       {
         kind: 'reference',
-        exclude: false,
         targetKind: 'workflow',
         rootScoped: false,
         segments: [
@@ -176,21 +163,18 @@ describe('parseSearchQuery', () => {
       },
       {
         kind: 'reference',
-        exclude: false,
         targetKind: 'component',
         rootScoped: false,
         segments: [{ value: 'ui-', matchType: 'prefix' }],
       },
       {
         kind: 'reference',
-        exclude: false,
         targetKind: 'component',
         rootScoped: false,
         segments: [{ value: 'ui-', matchType: 'exact' }],
       },
       {
         kind: 'reference',
-        exclude: false,
         targetKind: 'component',
         rootScoped: false,
         segments: [
@@ -203,7 +187,6 @@ describe('parseSearchQuery', () => {
       },
       {
         kind: 'reference',
-        exclude: false,
         targetKind: 'event',
         rootScoped: false,
         segments: [
@@ -216,72 +199,38 @@ describe('parseSearchQuery', () => {
       },
       {
         kind: 'reference',
-        exclude: false,
         targetKind: 'formula',
         rootScoped: true,
         segments: [{ value: 'formatDate', matchType: 'prefix' }],
       },
-      {
-        kind: 'reference',
-        exclude: false,
-        targetKind: 'component',
-        rootScoped: false,
-        segments: [{ value: 'Button', matchType: 'prefix' }],
-      },
     ] satisfies SearchQueryToken[])
   })
 
-  test('it parses scope, type, negation, and freetext tokens together', () => {
-    const result = parseSearchQuery(
-      'in:"Header" -in:OldHeader is:element <button.primary> -<[disabled]> Submit form',
-    )
+  test('it parses selector and freetext tokens together', () => {
+    const result = parseSearchQuery('<button.primary> Submit form')
     expect(result).toEqual([
       {
-        kind: 'scope',
-        exclude: false,
-        segments: [{ value: 'Header', matchType: 'exact' }],
-      },
-      {
-        kind: 'scope',
-        exclude: true,
-        segments: [{ value: 'OldHeader', matchType: 'prefix' }],
-      },
-      {
-        kind: 'type',
-        exclude: false,
-        value: 'element',
-      },
-      {
         kind: 'selector',
-        exclude: false,
         nodeKind: 'element',
         name: { value: 'button', matchType: 'exact' },
         classes: [{ value: 'primary', matchType: 'exact' }],
         attributes: [],
       },
       {
-        kind: 'selector',
-        exclude: true,
-        classes: [],
-        attributes: [{ name: 'disabled' }],
-      },
-      {
         kind: 'freetext',
-        exclude: false,
         value: 'Submit form',
         exact: false,
       },
     ] satisfies SearchQueryToken[])
   })
 
-  test('it falls back to freetext for unrecognized @ or key:value strings (including removed @node, @formula-arg, @api-input, @animation)', () => {
+  test('it falls back to freetext for unrecognized @ or key:value strings', () => {
     const result = parseSearchQuery(
       '@nordcraft/metadata @node:root @formula-arg:fn/x @api-input:api/in @animation:fade background: red',
     )
     expect(result).toEqual([
       {
         kind: 'freetext',
-        exclude: false,
         value:
           '@nordcraft/metadata @node:root @formula-arg:fn/x @api-input:api/in @animation:fade background: red',
         exact: false,

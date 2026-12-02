@@ -2,13 +2,13 @@
 
 Query syntax supported by `@nordcraft/search` (`findSearch`, `createSearchRules`, `parseSearchQuery`).
 
-Queries combine **freetext**, **references (`@`)**, **node selectors (`<...>`)**, **scopes (`in:`)**, **type filters (`is:`)**, and **negation (`-`)**. All tokens in a query are ANDed together.
+Queries combine **references (`@<kind>:<target>`)**, **node selectors (`<...>`)**, **freetext**, and **regex**. Multiple tokens in a query are ANDed together.
 
 ---
 
 ## Segment Matching
 
-Path segments in `@<kind>:...`, `in:...`, `<component:...>`, and `<Package/Component>` are case-insensitive and support three modes:
+Path segments in `@<kind>:...`, `<component:...>`, and `<Package/Component>` are case-insensitive and support three modes:
 
 | Mode | Syntax | Behavior | Example |
 | :--- | :--- | :--- | :--- |
@@ -20,9 +20,9 @@ Path segments in `@<kind>:...`, `in:...`, `<component:...>`, and `<Package/Compo
 
 ---
 
-## References (`@` / `ref:`)
+## References (`@<kind>:<target>`)
 
-Find references to an entity using `@<kind>:<target>` (or `ref:<kind>:<target>`). Separate hierarchy segments with `/`. Both display names and internal keys are matched.
+Find references to an entity across the project. Separate hierarchy segments with `/`. Both display names and internal keys are matched.
 
 | Kind (and aliases) | Syntax | Matches |
 | :--- | :--- | :--- |
@@ -62,17 +62,6 @@ Query `component-node` items with CSS-like selectors. Tag, `#id`, and `.class` d
 
 ---
 
-## Scope (`in:`), Type (`is:` / `type:`), and Negation (`-`)
-
-- **Component scope**: `in:Header <button>`, `in:"Broadcaster" is:workflow`, `in:*Page <img>`
-- **Collection scope**: `in:<collection>` or `in:<collection>/<item>` for `components`, `formulas`, `actions`, `services`, `routes`, `themes`, `packages`, `instructions`, and `config` (e.g. `in:formulas`, `in:packages/ui`, `in:instructions`).
-- **Type filter**: `is:<type>` or `type:<type>` (e.g. `is:page`, `is:workflow`, `is:formula`, `is:instruction`, `is:test-scenario`).
-  Supported aliases: `page`, `component`, `element`, `component-instance`, `slot`, `text`, `node`, `formula`, `component-formula`, `project-formula`, `workflow`, `action`, `project-action`, `variable` (`var`), `attribute` (`attr`), `event`, `api`, `service`, `route`, `theme`, `package`, `style`, `variant`, `animation`, `custom-property`, `context`, `test-scenario`, `instruction` (as well as raw internal node types like `project-instruction` or `component-test-scenario`).
-- **Negation**: Prefix `-` to exclude matches. Works on `<...>`, `@...` / `ref:...`, `in:...`, `is:` / `type:`, `"exact"`, and `/regex/` (unquoted words like `-foo` are treated as literal text).
-  Examples: `<img> -<[alt]>`, `@component:Button -in:TestPage`, `is:formula /user/i -/admin/i`
-
----
-
 ## Freetext & Regex
 
 Anything that does not parse as a structured token is searched as freetext across node fields:
@@ -80,4 +69,4 @@ Anything that does not parse as a structured token is searched as freetext acros
 - **Substring**: `Submit order`, `Variables, isOpen` *(case-insensitive)*
 - **Exact**: `"myFormula"`, `"<div>"` *(case-insensitive exact field match; also escapes structured syntax)*
 - **Regex**: `/myFormula/`, `/some string/i` *(case-sensitive by default)*
-- **Selector + text**: `<button.cta> "Submit order"`, `in:Header <a> Pricing` *(also checks immediate child static text nodes)*
+- **Selector + text**: `<button.cta> "Submit order"`, `<a> Pricing` *(also checks immediate child static text nodes)*

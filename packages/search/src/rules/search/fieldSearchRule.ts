@@ -1,5 +1,4 @@
 import { isDefined } from '@nordcraft/core'
-import equal from 'fast-deep-equal'
 import type { NodeType, SearchRule } from '../../types'
 import {
   parseSearchQuery,
@@ -12,8 +11,6 @@ import {
   matchReferenceToken,
   shouldReferenceTraverseComponentChild,
 } from './referenceSearchRule'
-import { matchScopeToken } from './scopeSearchRule'
-import { getNodeTypesForTypeFilter, matchTypeFilter } from './typeSearchRule'
 
 const ALL_NODE_TYPES_MAP: Record<NodeType['nodeType'], true> = {
   'action-custom-model-argument': true,
@@ -82,20 +79,6 @@ type MatchResult =
     }
   | false
 
-interface PreparedFreetext {
-  token: FreetextToken
-  targetValue: string
-  targetLower: string
-  hasComma: boolean
-  isJsonStructural: boolean
-  parsedJson: unknown
-  hasParsedJson: boolean
-  canMatchTrue: boolean
-  canMatchFalse: boolean
-  canMatchNull: boolean
-  canMatchNumber: boolean
-}
-
 function makeMatch(str: string, index: number, length: number): MatchResult {
   return {
     hasMatch: true,
@@ -111,92 +94,17 @@ function fullMatch(matched: string): MatchResult {
   return { hasMatch: true, context: { before: '', matched, after: '' } }
 }
 
-function isJsonStructuralTarget(targetValue: string): boolean {
-  return (
-    (targetValue.startsWith('[') && targetValue.endsWith(']')) ||
-    (targetValue.startsWith('{') && targetValue.endsWith('}'))
-  )
-}
-
-function prepareFreetextToken(token: FreetextToken): PreparedFreetext {
-  if (token.value instanceof RegExp) {
-    return {
-      token,
-      targetValue: '',
-      targetLower: '',
-      hasComma: false,
-      isJsonStructural: false,
-      parsedJson: undefined,
-      hasParsedJson: false,
-      canMatchTrue: true,
-      canMatchFalse: true,
-      canMatchNull: true,
-      canMatchNumber: true,
-    }
-  }
-
-  const targetValue = token.value
-  const targetLower = targetValue.toLowerCase()
-  const isJsonStructural = token.exact && isJsonStructuralTarget(targetValue)
-  let parsedJson: unknown = undefined
-  let hasParsedJson = false
-  if (isJsonStructural) {
-    try {
-      parsedJson = JSON.parse(targetValue)
-      hasParsedJson = true
-    } catch {
-      // ignore invalid JSON
-    }
-  }
-
-  return {
-    token,
-    targetValue,
-    targetLower,
-    hasComma: targetValue.includes(','),
-    isJsonStructural,
-    parsedJson,
-    hasParsedJson,
-    canMatchTrue: token.exact
-      ? targetLower === 'true'
-      : 'true'.includes(targetLower),
-    canMatchFalse: token.exact
-      ? targetLower === 'false'
-      : 'false'.includes(targetLower),
-    canMatchNull: token.exact
-      ? targetLower === 'null'
-      : 'null'.includes(targetLower),
-    canMatchNumber: targetLower.length === 0 || /[\d.e+-]/.test(targetLower),
-  }
-}
-
 function checkStringMatch(
   stringVal: string,
-  prepared: PreparedFreetext,
+  targetLower: string,
+  exact: boolean,
 ): MatchResult {
-  const { targetValue, targetLower, token, hasParsedJson, parsedJson } =
-    prepared
-
   if (targetLower === '') {
-    return stringVal === ''
-      ? { hasMatch: true, context: { before: '', matched: '', after: '' } }
-      : false
+    return stringVal === '' ? fullMatch('') : false
   }
 
-  if (token.exact) {
-    if (hasParsedJson) {
-      try {
-        if (
-          equal(stringVal, parsedJson) ||
-          equal(JSON.parse(stringVal), parsedJson)
-        ) {
-          return fullMatch(stringVal)
-        }
-      } catch {
-        // fall through to string comparison
-      }
-    }
-    if (stringVal.length !== targetValue.length) {
+  if (exact) {
+    if (stringVal.length !== targetLower.length) {
       return false
     }
     return stringVal.toLowerCase() === targetLower
@@ -204,12 +112,12 @@ function checkStringMatch(
       : false
   }
 
-  if (stringVal.length < targetValue.length) {
+  if (stringVal.length < targetLower.length) {
     return false
   }
 
   const index = stringVal.toLowerCase().indexOf(targetLower)
-  return index !== -1 ? makeMatch(stringVal, index, targetValue.length) : false
+  return index !== -1 ? makeMatch(stringVal, index, targetLower.length) : false
 }
 
 function matchRegex(
@@ -228,15 +136,7 @@ function matchRegex(
       const combined = `${key}: ${str}`
       const mCombined = combined.match(matcher)
       if (mCombined) {
-        const idx = mCombined.index ?? 0
-        return {
-          hasMatch: true,
-          context: {
-            before: combined.slice(0, idx),
-            matched: combined.slice(idx, idx + mCombined[0].length),
-            after: combined.slice(idx + mCombined[0].length),
-          },
-        }
+        return makeMatch(combined, mCombined.index ?? 0, mCombined[0].length)
       }
     }
     return false
@@ -247,81 +147,51 @@ function matchRegex(
 
 function matchString(
   valToCheck: unknown,
-  prepared: PreparedFreetext,
+  targetLower: string,
+  exact: boolean,
 ): MatchResult {
   if (typeof valToCheck === 'string') {
-    return checkStringMatch(valToCheck, prepared)
+    return checkStringMatch(valToCheck, targetLower, exact)
   }
 
-  if (typeof valToCheck === 'boolean') {
-    if (valToCheck ? !prepared.canMatchTrue : !prepared.canMatchFalse) {
-      return false
-    }
-    return checkStringMatch(valToCheck ? 'true' : 'false', prepared)
+  if (typeof valToCheck === 'boolean' || typeof valToCheck === 'number') {
+    return checkStringMatch(String(valToCheck), targetLower, exact)
   }
 
-  if (typeof valToCheck === 'number') {
-    if (!prepared.canMatchNumber) {
-      return false
-    }
-    return checkStringMatch(String(valToCheck), prepared)
-  }
-
-  if (valToCheck === null || valToCheck === undefined) {
+  if (!Array.isArray(valToCheck)) {
     return false
   }
 
-  if (Array.isArray(valToCheck)) {
-    if (prepared.isJsonStructural) {
-      if (prepared.hasParsedJson && equal(valToCheck, prepared.parsedJson)) {
-        return fullMatch(prepared.targetValue)
-      }
-      return false
-    }
-
-    let allPrimitives = true
-    for (let i = 0; i < valToCheck.length; i++) {
-      const v: unknown = valToCheck[i]
-      if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
-        allPrimitives = false
-        const recordVal = v as Record<string, unknown>
-        if (recordVal.type === 'value' || recordVal.type === 'formula') {
-          const inner = matchString(recordVal.value, prepared)
-          if (inner) {
-            return inner
-          }
-        }
-        continue
-      }
-      if (typeof v !== 'string' && typeof v !== 'number') {
-        allPrimitives = false
-      }
-      const m = matchString(v, prepared)
-      if (m) {
-        return m
-      }
-    }
-
-    if (prepared.hasComma && allPrimitives && valToCheck.length > 0) {
-      for (const sep of [',', ', ']) {
-        const res = checkStringMatch(valToCheck.join(sep), prepared)
-        if (res) {
-          return res
+  let allPrimitives = true
+  for (let i = 0; i < valToCheck.length; i++) {
+    const v: unknown = valToCheck[i]
+    if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
+      allPrimitives = false
+      const recordVal = v as Record<string, unknown>
+      if (recordVal.type === 'value' || recordVal.type === 'formula') {
+        const inner = matchString(recordVal.value, targetLower, exact)
+        if (inner) {
+          return inner
         }
       }
+      continue
     }
-    return false
+    if (typeof v !== 'string' && typeof v !== 'number') {
+      allPrimitives = false
+    }
+    const m = matchString(v, targetLower, exact)
+    if (m) {
+      return m
+    }
   }
 
-  if (typeof valToCheck === 'object') {
-    if (
-      prepared.token.exact &&
-      prepared.hasParsedJson &&
-      equal(valToCheck, prepared.parsedJson)
-    ) {
-      return fullMatch(prepared.targetValue)
+  if (targetLower.includes(',') && allPrimitives && valToCheck.length > 0) {
+    for (const sep of [',', ', ']) {
+      const res = checkStringMatch(valToCheck.join(sep), targetLower, exact)
+      if (res) {
+        return res
+      }
     }
-    return false
   }
 
   return false
@@ -329,18 +199,18 @@ function matchString(
 
 function evaluateFreetextOnValue(
   val: unknown,
-  prepared: PreparedFreetext,
+  token: FreetextToken,
   key?: string,
 ): MatchResult {
-  if (prepared.token.value instanceof RegExp) {
-    return matchRegex(val, prepared.token.value, key)
+  if (token.value instanceof RegExp) {
+    return matchRegex(val, token.value, key)
   }
-  return matchString(val, prepared)
+  return matchString(val, token.value.toLowerCase(), token.exact)
 }
 
 function matchMetadataComments(
   metadata: unknown,
-  prepared: PreparedFreetext,
+  token: FreetextToken,
 ): MatchResult {
   if (typeof metadata !== 'object' || metadata === null) {
     return false
@@ -355,7 +225,7 @@ function matchMetadataComments(
     if (typeof entry === 'object' && entry !== null) {
       const text = (entry as Record<string, unknown>).text
       if (typeof text === 'string') {
-        const m = evaluateFreetextOnValue(text, prepared, 'comments')
+        const m = evaluateFreetextOnValue(text, token, 'comments')
         if (m) {
           return { ...m, field: 'comments' }
         }
@@ -367,11 +237,11 @@ function matchMetadataComments(
 
 function matchFreetextOnNode(options: {
   data: NodeType
-  prepared: PreparedFreetext
+  token: FreetextToken
   skippedFields?: Record<string, string[]>
   allowChildTextMatch: boolean
 }): MatchResult {
-  const { data, prepared, skippedFields, allowChildTextMatch } = options
+  const { data, token, skippedFields, allowChildTextMatch } = options
   const { value, nodeType } = data
   if (typeof value !== 'object' || value === null) {
     return false
@@ -394,38 +264,28 @@ function matchFreetextOnNode(options: {
     target = { name: data.instructionName, ...target }
   }
 
-  if (prepared.hasParsedJson) {
-    const directMatch = evaluateFreetextOnValue(target, prepared)
-    if (directMatch) {
-      return directMatch
-    }
-  }
-
   // Unwrap synthetic wrapper NodeTypes so their actual user-facing fields are searched
   if (nodeType === 'component-event') {
     const nameMatch = evaluateFreetextOnValue(
       data.value.event.name,
-      prepared,
+      token,
       'name',
     )
     if (nameMatch) {
       return { ...nameMatch, field: 'name' }
     }
-    return matchMetadataComments(
-      data.value.event['@nordcraft/metadata'],
-      prepared,
-    )
+    return matchMetadataComments(data.value.event['@nordcraft/metadata'], token)
   }
 
   if (nodeType === 'project-theme-property') {
-    const keyMatch = evaluateFreetextOnValue(data.value.key, prepared, 'key')
+    const keyMatch = evaluateFreetextOnValue(data.value.key, token, 'key')
     if (keyMatch) {
       return { ...keyMatch, field: 'key' }
     }
     const propDef = data.value.value
     const initMatch = evaluateFreetextOnValue(
       propDef.initialValue,
-      prepared,
+      token,
       'initialValue',
     )
     if (initMatch) {
@@ -433,7 +293,7 @@ function matchFreetextOnNode(options: {
     }
     const descMatch = evaluateFreetextOnValue(
       propDef.description,
-      prepared,
+      token,
       'description',
     )
     if (descMatch) {
@@ -450,7 +310,7 @@ function matchFreetextOnNode(options: {
       continue
     }
     if (k === '@nordcraft/metadata') {
-      const commentMatch = matchMetadataComments(target[k], prepared)
+      const commentMatch = matchMetadataComments(target[k], token)
       if (commentMatch) {
         return commentMatch
       }
@@ -467,7 +327,7 @@ function matchFreetextOnNode(options: {
     ) {
       const descMatch = evaluateFreetextOnValue(
         (v as Record<string, unknown>).description,
-        prepared,
+        token,
         'meta.description',
       )
       if (descMatch) {
@@ -483,18 +343,9 @@ function matchFreetextOnNode(options: {
       v !== null &&
       !Array.isArray(v)
     ) {
-      if (prepared.hasParsedJson) {
-        const fieldMatch = evaluateFreetextOnValue(v, prepared, k)
-        if (fieldMatch) {
-          return {
-            ...fieldMatch,
-            field: fieldMatch.field ?? k,
-          }
-        }
-      }
       for (const subKey in v) {
         const subVal = (v as Record<string, unknown>)[subKey]
-        const subMatch = evaluateFreetextOnValue(subVal, prepared, subKey)
+        const subMatch = evaluateFreetextOnValue(subVal, token, subKey)
         if (subMatch) {
           return {
             ...subMatch,
@@ -505,27 +356,20 @@ function matchFreetextOnNode(options: {
       continue
     }
     if (v === null && nodeType === 'formula' && k === 'value') {
-      if (prepared.token.value instanceof RegExp) {
-        const m = matchRegex('null', prepared.token.value, k)
-        if (m) {
-          return { ...m, field: k }
-        }
-      } else if (prepared.canMatchNull) {
-        const m = checkStringMatch('null', prepared)
-        if (m) {
-          return { ...m, field: k }
-        }
+      const m = evaluateFreetextOnValue('null', token, k)
+      if (m) {
+        return { ...m, field: k }
       }
       continue
     }
     if (
       v === null ||
       v === undefined ||
-      (typeof v === 'object' && !Array.isArray(v) && !prepared.hasParsedJson)
+      (typeof v === 'object' && !Array.isArray(v))
     ) {
       continue
     }
-    const fieldMatch = evaluateFreetextOnValue(v, prepared, k)
+    const fieldMatch = evaluateFreetextOnValue(v, token, k)
     if (fieldMatch) {
       return {
         ...fieldMatch,
@@ -549,7 +393,7 @@ function matchFreetextOnNode(options: {
       if (childNode?.type === 'text' && childNode.value.type === 'value') {
         const textMatch = evaluateFreetextOnValue(
           childNode.value.value,
-          prepared,
+          token,
           'children',
         )
         if (textMatch) {
@@ -571,10 +415,6 @@ function computeTargetNodeTypes(
   let candidateSet: Set<NodeType['nodeType']> | null = null
 
   for (const token of tokens) {
-    if (token.exclude) {
-      continue
-    }
-
     let tokenTypes: NodeType['nodeType'][] | null = null
     switch (token.kind) {
       case 'selector':
@@ -583,10 +423,6 @@ function computeTargetNodeTypes(
       case 'reference':
         tokenTypes = getNodeTypesForReference(token)
         break
-      case 'type':
-        tokenTypes = getNodeTypesForTypeFilter(token)
-        break
-      case 'scope':
       case 'freetext':
         tokenTypes = null
         break
@@ -620,18 +456,9 @@ export function createFieldSearchRule({
 }): SearchRule {
   const parsedTokens = parseSearchQuery(query)
   const reportedPaths = new Set<string>()
-  const hasSelectorToken = parsedTokens.some(
-    (t) => t.kind === 'selector' && !t.exclude,
-  )
+  const hasSelectorToken = parsedTokens.some((t) => t.kind === 'selector')
   const targetNodeTypes =
     parsedTokens.length > 0 ? computeTargetNodeTypes(parsedTokens) : []
-
-  const preparedFreetextMap = new Map<FreetextToken, PreparedFreetext>()
-  for (const token of parsedTokens) {
-    if (token.kind === 'freetext') {
-      preparedFreetextMap.set(token, prepareFreetextToken(token))
-    }
-  }
 
   return {
     nodeTypes: targetNodeTypes,
@@ -640,12 +467,7 @@ export function createFieldSearchRule({
         return true
       }
       for (const token of parsedTokens) {
-        if (token.kind === 'scope') {
-          const inScope = matchScopeToken(parent, token)
-          if (token.exclude ? inScope : !inScope) {
-            return false
-          }
-        } else if (token.kind === 'reference' && !token.exclude) {
+        if (token.kind === 'reference') {
           if (
             !shouldReferenceTraverseComponentChild(parent, childNodeType, token)
           ) {
@@ -669,47 +491,33 @@ export function createFieldSearchRule({
       let matchedFieldName: string | null = null
 
       for (const token of parsedTokens) {
-        let matched = false
-
         switch (token.kind) {
           case 'selector': {
-            matched = matchNodeSelector(data, token)
-            break
-          }
-          case 'reference': {
-            matched = matchReferenceToken(data, token)
-            break
-          }
-          case 'scope': {
-            matched = matchScopeToken(data, token)
-            break
-          }
-          case 'type': {
-            matched = matchTypeFilter(data, token)
-            break
-          }
-          case 'freetext': {
-            const prepared = preparedFreetextMap.get(token)!
-            const freetextRes = matchFreetextOnNode({
-              data,
-              prepared,
-              skippedFields,
-              allowChildTextMatch: hasSelectorToken,
-            })
-            if (freetextRes) {
-              matched = true
-              if (!token.exclude) {
-                matchContext = freetextRes.context
-                matchedFieldName = freetextRes.field ?? matchedFieldName
-              }
+            if (!matchNodeSelector(data, token)) {
+              return
             }
             break
           }
-        }
-
-        const effectiveMatch = token.exclude ? !matched : matched
-        if (!effectiveMatch) {
-          return
+          case 'reference': {
+            if (!matchReferenceToken(data, token)) {
+              return
+            }
+            break
+          }
+          case 'freetext': {
+            const freetextRes = matchFreetextOnNode({
+              data,
+              token,
+              skippedFields,
+              allowChildTextMatch: hasSelectorToken,
+            })
+            if (!freetextRes) {
+              return
+            }
+            matchContext = freetextRes.context
+            matchedFieldName = freetextRes.field ?? matchedFieldName
+            break
+          }
         }
       }
 

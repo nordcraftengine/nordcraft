@@ -483,27 +483,6 @@ describe('fieldSearchRule & structured search', () => {
     ] satisfies SearchResult[])
   })
 
-  test('it finds element nodes with attribute operators and negation (<img> -<[alt]>)', () => {
-    const results = Array.from(
-      searchProject({
-        withDetails: false,
-        files,
-        rules: [createFieldSearchRule({ query: '<img> -<[alt]>' })],
-      }),
-    )
-
-    expect(results).toEqual([
-      {
-        path: ['components', 'ConsumerPage', 'nodes', 'imgNoAlt'],
-        details: {
-          context: null,
-          field: null,
-          nodeType: 'component-node',
-        },
-      },
-    ] satisfies SearchResult[])
-  })
-
   test('it finds element nodes by attribute prefix, suffix, and substring (<img[src^="/assets"][src$=".png"][alt*="logo"]>)', () => {
     const results = Array.from(
       searchProject({
@@ -1357,54 +1336,6 @@ describe('fieldSearchRule & structured search', () => {
     })
   })
 
-  test('it filters by scope (in:...) and entity type (is:...)', () => {
-    const pageResults = Array.from(
-      searchProject({
-        withDetails: false,
-        files,
-        rules: [createFieldSearchRule({ query: 'is:page' })],
-      }),
-    )
-    const scopedWorkflowResults = Array.from(
-      searchProject({
-        withDetails: false,
-        files,
-        rules: [
-          createFieldSearchRule({
-            query: 'in:Broadcaster is:workflow "Internal runner"',
-          }),
-        ],
-      }),
-    )
-
-    expect({ pageResults, scopedWorkflowResults }).toEqual({
-      pageResults: [
-        {
-          path: ['components', 'ConsumerPage'],
-          details: {
-            context: null,
-            field: null,
-            nodeType: 'component',
-          },
-        },
-      ],
-      scopedWorkflowResults: [
-        {
-          path: ['components', 'Broadcaster', 'workflows', 'wfInternal'],
-          details: {
-            context: {
-              before: '',
-              matched: 'Internal runner',
-              after: '',
-            },
-            field: 'name',
-            nodeType: 'component-workflow',
-          },
-        },
-      ],
-    })
-  })
-
   test('it preserves freetext, exact quote, regex, and comma-array search', () => {
     const exactMatch = Array.from(
       searchProject({
@@ -1528,7 +1459,7 @@ describe('fieldSearchRule & structured search', () => {
         files: filesWithScenario,
         rules: [
           createFieldSearchRule({
-            query: 'is:component-test-scenario "adminUser"',
+            query: '"adminUser"',
           }),
         ],
       }),
@@ -1549,12 +1480,14 @@ describe('fieldSearchRule & structured search', () => {
         files: filesWithScenario,
         rules: [
           createFieldSearchRule({
-            query: 'is:component-test-scenario "UserProfile"',
+            query: '"UserProfile"',
           }),
         ],
       }),
     )
-    expect(byComponent).toHaveLength(1)
+    expect(
+      byComponent.some((r) => r.details.nodeType === 'component-test-scenario'),
+    ).toBe(true)
 
     const byAttribute = Array.from(
       searchProject({
@@ -1562,7 +1495,7 @@ describe('fieldSearchRule & structured search', () => {
         files: filesWithScenario,
         rules: [
           createFieldSearchRule({
-            query: 'is:component-test-scenario "admin"',
+            query: '"admin"',
           }),
         ],
       }),
@@ -1630,7 +1563,7 @@ describe('fieldSearchRule & structured search', () => {
         files: filesWithMeta,
         rules: [
           createFieldSearchRule({
-            query: 'is:component "Displays a user avatar and profile details"',
+            query: '"Displays a user avatar and profile details"',
           }),
         ],
       }),
@@ -1755,8 +1688,8 @@ describe('fieldSearchRule & structured search', () => {
       ])
     })
 
-    test('it should find instructions with programmatic search', () => {
-      expect(search('is:project-instruction "never"')).toEqual([
+    test('it should find instructions with exact search', () => {
+      expect(search('"never"')).toEqual([
         {
           path: ['instructions', 'old'],
           details: {
