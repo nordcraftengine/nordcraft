@@ -64,60 +64,48 @@ function getTargetComponent(
   return files.components[componentName]
 }
 
-function getMemoizedComponentFormulaKeys(options: {
-  files: Base['files']
-  memo: MemoFn
-  componentName: string
-  formulaMatcher: SegmentMatcher
-  packageName?: string
-}): { keys: Set<string>; hasComp: boolean } {
-  const { files, memo, componentName, formulaMatcher, packageName } = options
-  return memo(
-    `ref-cf/${packageName ?? ''}/${componentName}/${matcherMemoKey(formulaMatcher)}`,
-    () => {
-      const comp = getTargetComponent(files, componentName, packageName)
-      const keys = new Set<string>()
-      if (comp?.formulas) {
-        for (const k in comp.formulas) {
-          const formula = comp.formulas[k]
-          if (
-            matchesSegment(k, formulaMatcher) ||
-            matchesSegment(formula?.name, formulaMatcher)
-          ) {
-            keys.add(k)
-          }
-        }
+function collectMatchingRecordKeys(
+  record:
+    | Record<string, { name?: string | null } | null | undefined>
+    | null
+    | undefined,
+  matcher: SegmentMatcher,
+  includeNames = false,
+): Set<string> {
+  const result = new Set<string>()
+  if (!record) {
+    return result
+  }
+  for (const key in record) {
+    const item = record[key]
+    if (matchesSegment(key, matcher) || matchesSegment(item?.name, matcher)) {
+      result.add(key)
+      if (includeNames && item?.name) {
+        result.add(item.name)
       }
-      return { keys, hasComp: isDefined(comp) }
-    },
-  )
+    }
+  }
+  return result
 }
 
-function getMemoizedComponentWorkflowKeys(options: {
+function getMemoizedComponentMemberKeys(options: {
   files: Base['files']
   memo: MemoFn
   componentName: string
-  workflowMatcher: SegmentMatcher
+  memberType: 'formulas' | 'workflows' | 'attributes' | 'apis'
+  matcher: SegmentMatcher
   packageName?: string
 }): { keys: Set<string>; hasComp: boolean } {
-  const { files, memo, componentName, workflowMatcher, packageName } = options
+  const { files, memo, componentName, memberType, matcher, packageName } =
+    options
   return memo(
-    `ref-cw/${packageName ?? ''}/${componentName}/${matcherMemoKey(workflowMatcher)}`,
+    `ref-cm/${memberType}/${packageName ?? ''}/${componentName}/${matcherMemoKey(matcher)}`,
     () => {
       const comp = getTargetComponent(files, componentName, packageName)
-      const keys = new Set<string>()
-      if (comp?.workflows) {
-        for (const k in comp.workflows) {
-          const wf = comp.workflows[k]
-          if (
-            matchesSegment(k, workflowMatcher) ||
-            matchesSegment(wf?.name, workflowMatcher)
-          ) {
-            keys.add(k)
-          }
-        }
+      return {
+        keys: collectMatchingRecordKeys(comp?.[memberType], matcher),
+        hasComp: isDefined(comp),
       }
-      return { keys, hasComp: isDefined(comp) }
     },
   )
 }
@@ -127,25 +115,9 @@ function getMemoizedProjectFormulaIds(
   memo: MemoFn,
   formulaMatcher: SegmentMatcher,
 ): Set<string> {
-  return memo(`ref-pf/${matcherMemoKey(formulaMatcher)}`, () => {
-    const ids = new Set<string>()
-    const formulasMap = files.formulas
-    if (formulasMap) {
-      for (const key in formulasMap) {
-        const f = formulasMap[key]
-        if (
-          matchesSegment(key, formulaMatcher) ||
-          matchesSegment(f?.name, formulaMatcher)
-        ) {
-          ids.add(key)
-          if (f?.name) {
-            ids.add(f.name)
-          }
-        }
-      }
-    }
-    return ids
-  })
+  return memo(`ref-pf/${matcherMemoKey(formulaMatcher)}`, () =>
+    collectMatchingRecordKeys(files.formulas, formulaMatcher, true),
+  )
 }
 
 function getMemoizedPackageFormulaIds(options: {
@@ -155,27 +127,12 @@ function getMemoizedPackageFormulaIds(options: {
   formulaMatcher: SegmentMatcher
 }): Set<string> {
   const { files, memo, packageName, formulaMatcher } = options
-  return memo(
-    `ref-pkgf/${packageName}/${matcherMemoKey(formulaMatcher)}`,
-    () => {
-      const ids = new Set<string>()
-      const formulasMap = files.packages?.[packageName]?.formulas
-      if (formulasMap) {
-        for (const key in formulasMap) {
-          const f = formulasMap[key]
-          if (
-            matchesSegment(key, formulaMatcher) ||
-            matchesSegment(f?.name, formulaMatcher)
-          ) {
-            ids.add(key)
-            if (f?.name) {
-              ids.add(f.name)
-            }
-          }
-        }
-      }
-      return ids
-    },
+  return memo(`ref-pkgf/${packageName}/${matcherMemoKey(formulaMatcher)}`, () =>
+    collectMatchingRecordKeys(
+      files.packages?.[packageName]?.formulas,
+      formulaMatcher,
+      true,
+    ),
   )
 }
 
@@ -259,11 +216,12 @@ function matchComponentFormulaNode(options: {
     packageName: string | undefined,
     key: string,
   ): boolean => {
-    const { keys, hasComp } = getMemoizedComponentFormulaKeys({
+    const { keys, hasComp } = getMemoizedComponentMemberKeys({
       files: data.files,
       memo: data.memo,
       componentName: providerName,
-      formulaMatcher,
+      memberType: 'formulas',
+      matcher: formulaMatcher,
       packageName,
     })
     return hasComp ? keys.has(key) : matchesSegment(key, formulaMatcher)
@@ -455,11 +413,12 @@ function matchComponentWorkflowNode(options: {
     packageName: string | undefined,
     key: string,
   ): boolean => {
-    const { keys, hasComp } = getMemoizedComponentWorkflowKeys({
+    const { keys, hasComp } = getMemoizedComponentMemberKeys({
       files: data.files,
       memo: data.memo,
       componentName: providerName,
-      workflowMatcher,
+      memberType: 'workflows',
+      matcher: workflowMatcher,
       packageName,
     })
     return hasComp ? keys.has(key) : matchesSegment(key, workflowMatcher)
@@ -670,7 +629,7 @@ function matchActionReference(data: NodeType, token: ReferenceToken): boolean {
     if (
       !rootScoped &&
       action.type !== 'Custom' &&
-      action.type !== undefined &&
+      isDefined(action.type) &&
       matchesSegment(action.type, targetMatcher)
     ) {
       return true
@@ -684,22 +643,8 @@ function matchActionReference(data: NodeType, token: ReferenceToken): boolean {
       }
       const actionIds = data.memo(
         `ref-pa/${matcherMemoKey(targetMatcher)}`,
-        () => {
-          const ids = new Set<string>()
-          for (const key in data.files.actions) {
-            const a = data.files.actions[key]
-            if (
-              matchesSegment(key, targetMatcher) ||
-              matchesSegment(a?.name, targetMatcher)
-            ) {
-              ids.add(key)
-              if (a?.name) {
-                ids.add(a.name)
-              }
-            }
-          }
-          return ids
-        },
+        () =>
+          collectMatchingRecordKeys(data.files.actions, targetMatcher, true),
       )
       return actionIds.has(action.name)
     }
@@ -719,23 +664,12 @@ function matchActionReference(data: NodeType, token: ReferenceToken): boolean {
       const pkgName = action.package
       const pkgActionIds = data.memo(
         `ref-pkga/${pkgName}/${matcherMemoKey(targetMatcher)}`,
-        () => {
-          const ids = new Set<string>()
-          const actionsMap = data.files.packages?.[pkgName]?.actions
-          for (const key in actionsMap) {
-            const a = actionsMap[key]
-            if (
-              matchesSegment(key, targetMatcher) ||
-              matchesSegment(a?.name, targetMatcher)
-            ) {
-              ids.add(key)
-              if (a?.name) {
-                ids.add(a.name)
-              }
-            }
-          }
-          return ids
-        },
+        () =>
+          collectMatchingRecordKeys(
+            data.files.packages?.[pkgName]?.actions,
+            targetMatcher,
+            true,
+          ),
       )
       return pkgActionIds.has(action.name)
     }
@@ -759,10 +693,7 @@ function matchVariableReference(
     if (data.value.type !== 'path' || data.value.path[0] !== 'Variables') {
       return false
     }
-    if (
-      compMatcher !== undefined &&
-      !matchesSegment(data.path[1], compMatcher)
-    ) {
+    if (isDefined(compMatcher) && !matchesSegment(data.path[1], compMatcher)) {
       return false
     }
     return matchesSegment(data.value.path[1], varMatcher)
@@ -772,10 +703,7 @@ function matchVariableReference(
     if (data.value.type !== 'SetVariable') {
       return false
     }
-    if (
-      compMatcher !== undefined &&
-      !matchesSegment(data.path[1], compMatcher)
-    ) {
+    if (isDefined(compMatcher) && !matchesSegment(data.path[1], compMatcher)) {
       return false
     }
     return matchesSegment(data.value.variable, varMatcher)
@@ -799,29 +727,18 @@ function matchAttributeReference(
   const attrMatcher = segments[segments.length - 1]
 
   const resolveAttrKeys = (compName: string, packageName?: string) =>
-    data.memo(
-      `ref-attr/${packageName ?? ''}/${compName}/${matcherMemoKey(attrMatcher)}`,
-      () => {
-        const comp = getTargetComponent(data.files, compName, packageName)
-        const keys = new Set<string>()
-        if (comp?.attributes) {
-          for (const k in comp.attributes) {
-            const a = comp.attributes[k]
-            if (
-              matchesSegment(k, attrMatcher) ||
-              matchesSegment(a?.name, attrMatcher)
-            ) {
-              keys.add(k)
-            }
-          }
-        }
-        return { keys, hasComp: isDefined(comp) }
-      },
-    )
+    getMemoizedComponentMemberKeys({
+      files: data.files,
+      memo: data.memo,
+      componentName: compName,
+      memberType: 'attributes',
+      matcher: attrMatcher,
+      packageName,
+    })
 
   if (data.nodeType === 'formula') {
     if (
-      pkgMatcher !== undefined ||
+      isDefined(pkgMatcher) ||
       data.value.type !== 'path' ||
       data.value.path[0] !== 'Attributes' ||
       !isDefined(data.value.path[1]) ||
@@ -830,10 +747,7 @@ function matchAttributeReference(
       return false
     }
     const currentComp = String(data.path[1])
-    if (
-      compMatcher !== undefined &&
-      !matchesSegment(currentComp, compMatcher)
-    ) {
+    if (isDefined(compMatcher) && !matchesSegment(currentComp, compMatcher)) {
       return false
     }
     const { keys, hasComp } = resolveAttrKeys(currentComp)
@@ -848,11 +762,11 @@ function matchAttributeReference(
     if (node.type !== 'component') {
       return false
     }
-    if (pkgMatcher !== undefined && !matchesSegment(node.package, pkgMatcher)) {
+    if (isDefined(pkgMatcher) && !matchesSegment(node.package, pkgMatcher)) {
       return false
     }
-    if (compMatcher !== undefined) {
-      if (pkgMatcher === undefined && isDefined(node.package)) {
+    if (isDefined(compMatcher)) {
+      if (!isDefined(pkgMatcher) && isDefined(node.package)) {
         return false
       }
       if (!matchesSegment(node.name, compMatcher)) {
@@ -884,7 +798,7 @@ function matchEventReference(data: NodeType, token: ReferenceToken): boolean {
   const eventMatcher = segments[segments.length - 1]
 
   if (data.nodeType === 'action-model') {
-    if (pkgMatcher !== undefined || data.path[0] !== 'components') {
+    if (isDefined(pkgMatcher) || data.path[0] !== 'components') {
       return false
     }
     const action = data.value
@@ -893,10 +807,10 @@ function matchEventReference(data: NodeType, token: ReferenceToken): boolean {
         'name' in action &&
         'arguments' in action &&
         action.name === 'TriggerEvent' &&
-        action.version === undefined
+        !isDefined(action.version)
       ) {
         if (
-          compMatcher !== undefined &&
+          isDefined(compMatcher) &&
           !matchesSegment(data.path[1], compMatcher)
         ) {
           return false
@@ -915,10 +829,7 @@ function matchEventReference(data: NodeType, token: ReferenceToken): boolean {
     if (action.type !== 'TriggerEvent') {
       return false
     }
-    if (
-      compMatcher !== undefined &&
-      !matchesSegment(data.path[1], compMatcher)
-    ) {
+    if (isDefined(compMatcher) && !matchesSegment(data.path[1], compMatcher)) {
       return false
     }
     return matchesSegment(action.event, eventMatcher)
@@ -933,14 +844,14 @@ function matchEventReference(data: NodeType, token: ReferenceToken): boolean {
     ) {
       return false
     }
-    if (compMatcher !== undefined) {
+    if (isDefined(compMatcher)) {
       if (
         node.type !== 'component' ||
         !matchesSegment(node.name, compMatcher)
       ) {
         return false
       }
-      if (pkgMatcher !== undefined) {
+      if (isDefined(pkgMatcher)) {
         if (!matchesSegment(node.package, pkgMatcher)) {
           return false
         }
@@ -962,31 +873,6 @@ function matchEventReference(data: NodeType, token: ReferenceToken): boolean {
   return false
 }
 
-function getMemoizedComponentApiKeys(options: {
-  files: Base['files']
-  memo: MemoFn
-  compName: string
-  apiMatcher: SegmentMatcher
-}): Set<string> {
-  const { files, memo, compName, apiMatcher } = options
-  return memo(`ref-api/${compName}/${matcherMemoKey(apiMatcher)}`, () => {
-    const comp = files.components[compName]
-    const apiKeys = new Set<string>()
-    if (comp?.apis) {
-      for (const k in comp.apis) {
-        const a = comp.apis[k]
-        if (
-          matchesSegment(k, apiMatcher) ||
-          matchesSegment(a?.name, apiMatcher)
-        ) {
-          apiKeys.add(k)
-        }
-      }
-    }
-    return apiKeys
-  })
-}
-
 function matchApiReference(data: NodeType, token: ReferenceToken): boolean {
   if (data.path[0] !== 'components') {
     return false
@@ -1004,17 +890,15 @@ function matchApiReference(data: NodeType, token: ReferenceToken): boolean {
       return false
     }
     const currentComp = String(data.path[1])
-    if (
-      compMatcher !== undefined &&
-      !matchesSegment(currentComp, compMatcher)
-    ) {
+    if (isDefined(compMatcher) && !matchesSegment(currentComp, compMatcher)) {
       return false
     }
-    const apiKeys = getMemoizedComponentApiKeys({
+    const { keys: apiKeys } = getMemoizedComponentMemberKeys({
       files: data.files,
       memo: data.memo,
-      compName: currentComp,
-      apiMatcher,
+      componentName: currentComp,
+      memberType: 'apis',
+      matcher: apiMatcher,
     })
     return (
       apiKeys.has(data.value.path[1]) ||
@@ -1027,17 +911,15 @@ function matchApiReference(data: NodeType, token: ReferenceToken): boolean {
       return false
     }
     const currentComp = String(data.path[1])
-    if (
-      compMatcher !== undefined &&
-      !matchesSegment(currentComp, compMatcher)
-    ) {
+    if (isDefined(compMatcher) && !matchesSegment(currentComp, compMatcher)) {
       return false
     }
-    const apiKeys = getMemoizedComponentApiKeys({
+    const { keys: apiKeys } = getMemoizedComponentMemberKeys({
       files: data.files,
       memo: data.memo,
-      compName: currentComp,
-      apiMatcher,
+      componentName: currentComp,
+      memberType: 'apis',
+      matcher: apiMatcher,
     })
     return (
       apiKeys.has(data.value.api) || matchesSegment(data.value.api, apiMatcher)
@@ -1061,22 +943,7 @@ function matchApiServiceReference(
   const targetMatcher = token.segments[0]
   const serviceNames = data.memo(
     `ref-svc/${matcherMemoKey(targetMatcher)}`,
-    () => {
-      const names = new Set<string>()
-      for (const key in data.files.services) {
-        const s = data.files.services[key]
-        if (
-          matchesSegment(key, targetMatcher) ||
-          matchesSegment(s?.name, targetMatcher)
-        ) {
-          names.add(key)
-          if (s?.name) {
-            names.add(s.name)
-          }
-        }
-      }
-      return names
-    },
+    () => collectMatchingRecordKeys(data.files.services, targetMatcher, true),
   )
   return (
     serviceNames.has(data.value.service) ||
@@ -1101,7 +968,7 @@ function matchUrlParamReference(
       return false
     }
     if (
-      compMatcher !== undefined &&
+      isDefined(compMatcher) &&
       (data.path[0] !== 'components' ||
         !matchesSegment(data.path[1], compMatcher))
     ) {
@@ -1121,7 +988,7 @@ function matchUrlParamReference(
       return false
     }
     if (
-      compMatcher !== undefined &&
+      isDefined(compMatcher) &&
       (data.path[0] !== 'components' ||
         !matchesSegment(data.path[1], compMatcher))
     ) {
@@ -1171,11 +1038,12 @@ function matchWorkflowParamReference(
     if (compMatcher && !matchesSegment(compName, compMatcher)) {
       return false
     }
-    const { keys } = getMemoizedComponentWorkflowKeys({
+    const { keys } = getMemoizedComponentMemberKeys({
       files: data.files,
       memo: data.memo,
       componentName: compName,
-      workflowMatcher: wfMatcher,
+      memberType: 'workflows',
+      matcher: wfMatcher,
     })
     return keys.has(data.path[3])
   }
@@ -1228,10 +1096,9 @@ function matchSlotReference(data: NodeType, token: ReferenceToken): boolean {
 
   // 1. Slot node definition inside target component
   if (
-    pkgMatcher === undefined &&
+    !isDefined(pkgMatcher) &&
     node.type === 'slot' &&
-    (compMatcher === undefined ||
-      matchesSegment(currentCompName, compMatcher)) &&
+    (!isDefined(compMatcher) || matchesSegment(currentCompName, compMatcher)) &&
     matchesSegment(node.name ?? 'default', slotMatcher)
   ) {
     return true
@@ -1251,9 +1118,9 @@ function matchSlotReference(data: NodeType, token: ReferenceToken): boolean {
         const candidateParent = currentComp.nodes[k]
         if (
           candidateParent?.type === 'component' &&
-          (compMatcher === undefined ||
+          (!isDefined(compMatcher) ||
             matchesSegment(candidateParent.name, compMatcher)) &&
-          (pkgMatcher === undefined
+          (!isDefined(pkgMatcher)
             ? !candidateParent.package
             : matchesSegment(candidateParent.package, pkgMatcher))
         ) {

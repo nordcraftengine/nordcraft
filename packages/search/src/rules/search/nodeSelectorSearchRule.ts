@@ -1,4 +1,4 @@
-import { isDefined, type NodeModel } from '@nordcraft/core'
+import { isDefined, isObject, type NodeModel } from '@nordcraft/core'
 import type { NodeType } from '../../types'
 import {
   matchesSegment,
@@ -12,7 +12,7 @@ function compareAttributeValue(
   operator: AttributeOperator,
   expected: string | RegExp | undefined,
 ): boolean {
-  if (expected === undefined) {
+  if (!isDefined(expected)) {
     return true
   }
   if (expected instanceof RegExp) {
@@ -124,19 +124,16 @@ export function matchNodeSelector(
 
   const node = data.value
 
-  if (token.nodeKind !== undefined) {
+  if (isDefined(token.nodeKind)) {
     switch (token.nodeKind) {
       case 'element': {
         if (node.type === 'element') {
-          if (
-            token.name !== undefined &&
-            !matchesSegment(node.tag, token.name)
-          ) {
+          if (isDefined(token.name) && !matchesSegment(node.tag, token.name)) {
             return false
           }
         } else if (
           node.type === 'component' &&
-          token.name !== undefined &&
+          isDefined(token.name) &&
           !token.package &&
           matchesSegment(node.name, token.name)
         ) {
@@ -151,15 +148,12 @@ export function matchNodeSelector(
           return false
         }
         if (
-          token.package !== undefined &&
+          isDefined(token.package) &&
           !matchesSegment(node.package, token.package)
         ) {
           return false
         }
-        if (
-          token.name !== undefined &&
-          !matchesSegment(node.name, token.name)
-        ) {
+        if (isDefined(token.name) && !matchesSegment(node.name, token.name)) {
           return false
         }
         break
@@ -179,7 +173,7 @@ export function matchNodeSelector(
     }
   }
 
-  if (token.id !== undefined) {
+  if (isDefined(token.id)) {
     const matchesNodeId = 'id' in node && matchesSegment(node.id, token.id)
     const idAttr =
       node.type === 'element' || node.type === 'component'
@@ -188,9 +182,9 @@ export function matchNodeSelector(
     const matchesAttrId =
       idAttr?.type === 'value' &&
       matchesSegment(
-        idAttr.value === null || typeof idAttr.value === 'object'
+        !isDefined(idAttr.value) || isObject(idAttr.value)
           ? undefined
-          : String(idAttr.value ?? ''),
+          : String(idAttr.value),
         token.id,
       )
     if (!matchesNodeId && !matchesAttrId) {

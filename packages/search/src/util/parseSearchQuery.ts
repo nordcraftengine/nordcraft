@@ -1,3 +1,5 @@
+import { isDefined } from '@nordcraft/core'
+
 export type AttributeOperator = '=' | '*=' | '^=' | '$='
 
 export type SegmentMatchType = 'exact' | 'prefix' | 'wildcard' | 'regex'
@@ -82,6 +84,7 @@ const REFERENCE_KIND_ALIASES: Readonly<Record<string, ReferenceTargetKind>> = {
   package: 'package',
 }
 
+/** Returns true if `str` is wrapped in matching single or double quotes. */
 function isQuoted(str: string): boolean {
   return (
     str.length >= 2 &&
@@ -90,6 +93,7 @@ function isQuoted(str: string): boolean {
   )
 }
 
+/** Trims `str` and strips surrounding matching quotes if present. */
 function unquote(str: string): string {
   const trimmed = str.trim()
   if (isQuoted(trimmed)) {
@@ -98,10 +102,15 @@ function unquote(str: string): string {
   return trimmed
 }
 
+/** Escapes special RegExp metacharacters so `str` matches literally. */
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/**
+ * Parses a JS-style regex literal such as `/pattern/i`.
+ * Returns `null` if `str` is not a valid regex literal or has unsupported flags.
+ */
 function tryParseRegexLiteral(str: string): RegExp | null {
   if (!str.startsWith('/') || str.length < 2) {
     return null
@@ -122,6 +131,13 @@ function tryParseRegexLiteral(str: string): RegExp | null {
   }
 }
 
+/**
+ * Builds a `SegmentMatcher` from a single path/identifier segment:
+ * - `"quoted"` -> exact match
+ * - `/regex/flags` -> regex match
+ * - `*wildcard*` -> case-insensitive glob-style wildcard match
+ * - bare text -> `defaultMatchType` (`'prefix'` or `'exact'`)
+ */
 export function createSegmentMatcher(
   raw: string,
   defaultMatchType: 'prefix' | 'exact' = 'prefix',
@@ -160,11 +176,12 @@ export function createSegmentMatcher(
   }
 }
 
+/** Tests whether `actual` satisfies `matcher` (case-insensitive for exact/prefix/wildcard). */
 export function matchesSegment(
   actual: string | number | undefined | null,
   matcher: SegmentMatcher,
 ): boolean {
-  if (actual === undefined || actual === null) {
+  if (!isDefined(actual)) {
     return false
   }
   const str = String(actual)
@@ -183,6 +200,10 @@ export function matchesSegment(
   }
 }
 
+/**
+ * Splits a `/`-delimited target path (e.g. `"Broadcaster"/"Emit event"` or `/formatDate`)
+ * into `SegmentMatcher`s while respecting quotes. A leading `/` sets `rootScoped: true`.
+ */
 function splitPathSegmentMatchers(
   raw: string,
   defaultMatchType: 'prefix' | 'exact' = 'prefix',
@@ -243,6 +264,11 @@ function splitPathSegmentMatchers(
   }
 }
 
+/**
+ * Parses the inside of a selector attribute bracket `[...]` into a `NodeAttributeMatcher`.
+ * Supports existence checks (`[alt]`), comparison operators (`=`, `*=`, `^=`, `$=`),
+ * regex values (`[href=/^https:/]`), and `style:` / `event:` / `slot` namespaces.
+ */
 function parseAttributeBlock(
   rawAttr: string,
   nodeKind: NodeSelectorToken['nodeKind'],
@@ -317,7 +343,7 @@ function parseAttributeBlock(
   if (namespace) {
     matcher.namespace = namespace
   }
-  if (operator && rawValPart !== undefined) {
+  if (operator && isDefined(rawValPart)) {
     matcher.operator = operator
     const unquotedVal = unquote(rawValPart)
     const regexVal = tryParseRegexLiteral(unquotedVal)
@@ -327,6 +353,10 @@ function parseAttributeBlock(
   return matcher
 }
 
+/**
+ * Parses the inside of a `<...>` node selector (e.g. `div#hero.btn[alt]` or `component:ui/Card`)
+ * into a `NodeSelectorToken`. Returns `null` if the syntax is invalid so callers can fall back to freetext.
+ */
 function parseSelectorToken(inner: string): NodeSelectorToken | null {
   const trimmed = inner.trim()
   if (!trimmed) {
@@ -499,22 +529,26 @@ function parseSelectorToken(inner: string): NodeSelectorToken | null {
     classes,
     attributes,
   }
-  if (nodeKind !== undefined) {
+  if (isDefined(nodeKind)) {
     token.nodeKind = nodeKind
   }
-  if (pkg !== undefined) {
+  if (isDefined(pkg)) {
     token.package = pkg
   }
-  if (name !== undefined) {
+  if (isDefined(name)) {
     token.name = name
   }
-  if (id !== undefined) {
+  if (isDefined(id)) {
     token.id = id
   }
 
   return token
 }
 
+/**
+ * Splits a raw query string on whitespace while keeping quoted substrings
+ * (`"..."` / `'...'`) and angle-bracket selectors (`<...>`) intact as single tokens.
+ */
 function tokenizeRawQuery(query: string): string[] {
   const rawTokens: string[] = []
   let current = ''
@@ -575,6 +609,11 @@ function tokenizeRawQuery(query: string): string[] {
   return rawTokens
 }
 
+/**
+ * Attempts to parse a single whitespace-delimited token as a structured token
+ * (`<selector>`, `@kind:target`, `"exact"`, or `/regex/`).
+ * Returns `null` if it should be accumulated as plain freetext instead.
+ */
 function tryParseStructuralToken(raw: string): SearchQueryToken | null {
   // 1. Selector <...>
   if (raw.startsWith('<') && raw.endsWith('>') && raw.length >= 2) {

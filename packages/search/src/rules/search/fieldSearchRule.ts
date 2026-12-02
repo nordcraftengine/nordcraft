@@ -1,4 +1,4 @@
-import { isDefined } from '@nordcraft/core'
+import { isDefined, isObject } from '@nordcraft/core'
 import type { NodeType, SearchRule } from '../../types'
 import {
   parseSearchQuery,
@@ -65,6 +65,9 @@ const INTERNAL_IGNORED_FIELDS: Partial<
   'action-custom-model-event': new Set(['action', 'event']),
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  isObject(value) && !Array.isArray(value)
+
 interface MatchContext {
   before: string
   matched: string
@@ -125,7 +128,7 @@ function matchRegex(
   matcher: RegExp,
   key?: string,
 ): MatchResult {
-  if (value === null || value === undefined || typeof value === 'object') {
+  if (!isDefined(value) || isObject(value)) {
     return false
   }
 
@@ -165,11 +168,10 @@ function matchString(
   let allPrimitives = true
   for (let i = 0; i < valToCheck.length; i++) {
     const v: unknown = valToCheck[i]
-    if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
+    if (isRecord(v)) {
       allPrimitives = false
-      const recordVal = v as Record<string, unknown>
-      if (recordVal.type === 'value' || recordVal.type === 'formula') {
-        const inner = matchString(recordVal.value, targetLower, exact)
+      if (v.type === 'value' || v.type === 'formula') {
+        const inner = matchString(v.value, targetLower, exact)
         if (inner) {
           return inner
         }
@@ -212,23 +214,19 @@ function matchMetadataComments(
   metadata: unknown,
   token: FreeTextToken,
 ): MatchResult {
-  if (typeof metadata !== 'object' || metadata === null) {
+  if (!isRecord(metadata)) {
     return false
   }
-  const comments = (metadata as Record<string, unknown>).comments
-  if (typeof comments !== 'object' || comments === null) {
+  const comments = metadata.comments
+  if (!isRecord(comments)) {
     return false
   }
-  const commentsRecord = comments as Record<string, unknown>
-  for (const commentKey in commentsRecord) {
-    const entry = commentsRecord[commentKey]
-    if (typeof entry === 'object' && entry !== null) {
-      const text = (entry as Record<string, unknown>).text
-      if (typeof text === 'string') {
-        const m = evaluateFreeTextOnValue(text, token, 'comments')
-        if (m) {
-          return { ...m, field: 'comments' }
-        }
+  for (const commentKey in comments) {
+    const entry = comments[commentKey]
+    if (isRecord(entry) && typeof entry.text === 'string') {
+      const m = evaluateFreeTextOnValue(entry.text, token, 'comments')
+      if (m) {
+        return { ...m, field: 'comments' }
       }
     }
   }
@@ -243,7 +241,7 @@ function matchFreeTextOnNode(options: {
 }): MatchResult {
   const { data, token, skippedFields, allowChildTextMatch } = options
   const { value, nodeType } = data
-  if (typeof value !== 'object' || value === null) {
+  if (!isObject(value)) {
     return false
   }
 
@@ -320,13 +318,11 @@ function matchFreeTextOnNode(options: {
     if (
       nodeType === 'component' &&
       k === 'meta' &&
-      typeof v === 'object' &&
-      v !== null &&
-      !Array.isArray(v) &&
+      isRecord(v) &&
       'description' in v
     ) {
       const descMatch = evaluateFreeTextOnValue(
-        (v as Record<string, unknown>).description,
+        v.description,
         token,
         'meta.description',
       )
@@ -337,15 +333,9 @@ function matchFreeTextOnNode(options: {
         }
       }
     }
-    if (
-      nodeType === 'component-test-scenario' &&
-      typeof v === 'object' &&
-      v !== null &&
-      !Array.isArray(v)
-    ) {
+    if (nodeType === 'component-test-scenario' && isRecord(v)) {
       for (const subKey in v) {
-        const subVal = (v as Record<string, unknown>)[subKey]
-        const subMatch = evaluateFreeTextOnValue(subVal, token, subKey)
+        const subMatch = evaluateFreeTextOnValue(v[subKey], token, subKey)
         if (subMatch) {
           return {
             ...subMatch,
@@ -362,11 +352,7 @@ function matchFreeTextOnNode(options: {
       }
       continue
     }
-    if (
-      v === null ||
-      v === undefined ||
-      (typeof v === 'object' && !Array.isArray(v))
-    ) {
+    if (!isDefined(v) || isRecord(v)) {
       continue
     }
     const fieldMatch = evaluateFreeTextOnValue(v, token, k)
@@ -479,11 +465,7 @@ export function createFieldSearchRule({
     },
     visit: (report, data) => {
       const { path, value, nodeType } = data
-      if (
-        typeof value !== 'object' ||
-        value === null ||
-        parsedTokens.length === 0
-      ) {
+      if (!isObject(value) || parsedTokens.length === 0) {
         return
       }
 
