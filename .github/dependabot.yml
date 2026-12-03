@@ -24,3 +24,7 @@ updates:
         patterns:
           - '@happy-dom'
           - 'happy-dom'
+      playwright:
+        patterns:
+          - '@playwright/*'
+          - 'playwright'

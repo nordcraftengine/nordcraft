@@ -3,15 +3,15 @@
   "private": true,
   "scripts": {
     "test": "bun test fixture-project.test.ts",
-    "test:e2e": "playwright test --config playwright.config.ts",
+    "test:e2e": "bunx --bun playwright test --config playwright.config.ts",
     "test:e2e:docker": "bun docker.ts",
     "typecheck": "bun check",
     "watch": "tsgo -w"
   },
   "dependencies": {},
   "devDependencies": {
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.65.2",
     "hono": "4.13.14",
-    "playwright": "1.64.1"
+    "playwright": "1.65.2"
   }
 }
