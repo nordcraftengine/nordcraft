@@ -32,13 +32,16 @@ export const handleCanvasPointerEvent = (options: {
     y: number
     type: string
     metaKey?: boolean
+    shiftKey?: boolean
   }
   mode: EditorMode
   component: Component | null
-  selectedNodeId: string | null
+  selectedNodeId?: string | null
+  selectedNodeIds?: readonly string[]
   highlightedNodeId: string | null
   exactHighlightedNodeId?: string | null
   metaKey: boolean
+  shiftKey?: boolean
   onHighlight?: (highlightedNodeId: string | null) => void
 }) => {
   const {
@@ -46,17 +49,25 @@ export const handleCanvasPointerEvent = (options: {
     mode,
     component,
     selectedNodeId,
+    selectedNodeIds,
     highlightedNodeId,
     exactHighlightedNodeId,
     metaKey,
+    shiftKey = false,
   } = options
 
   if (mode === 'test' || !component) {
     return
   }
 
+  const resolvedSelectedNodeIds =
+    selectedNodeIds ?? (selectedNodeId ? [selectedNodeId] : [])
+  const singleSelectedNodeId =
+    resolvedSelectedNodeIds.length === 1 ? resolvedSelectedNodeIds[0] : null
+
   const { x, y, type } = event
   const isMeta = Boolean(event.metaKey ?? metaKey)
+  const isShift = Boolean(event.shiftKey ?? shiftKey)
   const elementsAtPoint = getElementsFromPoint(x, y)
   const isSelectable = (elem: Element): boolean => {
     const id = elem.getAttribute(DATA_ATTR_ID)
@@ -77,7 +88,7 @@ export const handleCanvasPointerEvent = (options: {
       return false
     }
     if (elem.getAttribute(DATA_ATTR_NODE_TYPE) === DATA_NODE_TYPE_TEXT) {
-      if (isMeta || type === 'dblclick') {
+      if ((isMeta && !isShift) || type === 'dblclick') {
         return true
       }
       const elemIndex = elementsAtPoint.indexOf(elem)
@@ -92,12 +103,15 @@ export const handleCanvasPointerEvent = (options: {
   const id = element?.getAttribute(DATA_ATTR_ID) ?? null
   const nodeLookup = lookupNodeAndAncestors(component, id)
   const repeatNodeIndex = getRepeatNodeIndex(id, nodeLookup?.node ?? element)
-  const elementIsSameAsSelected =
-    id &&
-    (id === selectedNodeId ||
-      stripNodeIdRepeatIndices(id) === stripNodeIdRepeatIndices(selectedNodeId))
+  const elementIsSameAsSingleSelected =
+    Boolean(singleSelectedNodeId) &&
+    Boolean(id) &&
+    (id === singleSelectedNodeId ||
+      stripNodeIdRepeatIndices(id) ===
+        stripNodeIdRepeatIndices(singleSelectedNodeId))
   if (
-    elementIsSameAsSelected &&
+    elementIsSameAsSingleSelected &&
+    !isShift &&
     element?.getAttribute(DATA_ATTR_NODE_TYPE) === DATA_NODE_TYPE_TEXT
   ) {
     if (type === 'mousemove' && highlightedNodeId !== null) {
@@ -113,7 +127,16 @@ export const handleCanvasPointerEvent = (options: {
   }
 
   if (type === 'click') {
-    if (isMeta) {
+    if (isShift) {
+      if (id) {
+        postMessageToEditor({
+          type: 'selection',
+          selectedNodeId: stripNodeIdRepeatIndices(id),
+          repeatNodeIndex,
+          mode: 'toggle',
+        })
+      }
+    } else if (isMeta) {
       // Figure out if the clicked element is a text element
       // or if one of its descendants is a text element
       if (nodeLookup?.node.type === 'text') {
@@ -121,6 +144,7 @@ export const handleCanvasPointerEvent = (options: {
           type: 'selection',
           selectedNodeId: stripNodeIdRepeatIndices(id),
           repeatNodeIndex,
+          mode: 'replace',
         })
       } else {
         const firstTextChild =
@@ -134,6 +158,7 @@ export const handleCanvasPointerEvent = (options: {
             type: 'selection',
             selectedNodeId: stripNodeIdRepeatIndices(`${id}.0`),
             repeatNodeIndex,
+            mode: 'replace',
           })
         }
       }
@@ -142,6 +167,7 @@ export const handleCanvasPointerEvent = (options: {
         type: 'selection',
         selectedNodeId: stripNodeIdRepeatIndices(id),
         repeatNodeIndex,
+        mode: 'replace',
       })
     }
   } else if (
@@ -149,7 +175,7 @@ export const handleCanvasPointerEvent = (options: {
     id !== (exactHighlightedNodeId ?? highlightedNodeId)
   ) {
     // Do not send highlight if cursor is inside current selectedElement and current selected element is a text type
-    const selectedNode = getDOMNodeFromNodeId(selectedNodeId)
+    const selectedNode = getDOMNodeFromNodeId(singleSelectedNodeId)
     const selectedNodeIsText =
       selectedNode?.getAttribute(DATA_ATTR_NODE_TYPE) === DATA_NODE_TYPE_TEXT
     const cursorInsideSelectedElement =
@@ -194,6 +220,7 @@ export const handleCanvasPointerEvent = (options: {
         type: 'selection',
         selectedNodeId: stripNodeIdRepeatIndices(id),
         repeatNodeIndex,
+        mode: 'replace',
       })
     }
   }
