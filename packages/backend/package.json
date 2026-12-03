@@ -41,7 +41,7 @@
   },
   "devDependencies": {
     "@nordcraft/runtime": "workspace:*",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "wrangler": "4.166.0"
   }
 }
