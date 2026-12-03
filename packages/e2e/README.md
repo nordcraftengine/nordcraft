@@ -8,7 +8,7 @@ runtime bundle.
 ```sh
 bun install
 bun run build
-bunx playwright install chromium
+bunx --bun playwright install chromium
 bun run test:e2e
 ```
 

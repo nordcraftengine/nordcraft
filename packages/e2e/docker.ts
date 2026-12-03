@@ -117,7 +117,7 @@ try {
 
   tests = spawn(
     'bunx',
-    ['playwright', 'test', '--config', 'playwright.config.ts'],
+    ['--bun', 'playwright', 'test', '--config', 'playwright.config.ts'],
     {
       env: {
         ...process.env,
