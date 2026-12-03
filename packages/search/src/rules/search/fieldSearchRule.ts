@@ -1,7 +1,16 @@
-import { isDefined } from '@nordcraft/core'
-import equal from 'fast-deep-equal'
+import { isDefined, isObject } from '@nordcraft/core'
 import type { NodeType, SearchRule } from '../../types'
-import { parseSearchQuery } from '../../util/parseSearchQuery'
+import {
+  parseSearchQuery,
+  type FreeTextToken,
+  type SearchQueryToken,
+} from '../../util/parseSearchQuery'
+import { matchNodeSelector } from './nodeSelectorSearchRule'
+import {
+  getNodeTypesForReference,
+  matchReferenceToken,
+  shouldReferenceTraverseComponentChild,
+} from './referenceSearchRule'
 
 const ALL_NODE_TYPES_MAP: Record<NodeType['nodeType'], true> = {
   'action-custom-model-argument': true,
@@ -38,12 +47,40 @@ const ALL_NODE_TYPES_MAP: Record<NodeType['nodeType'], true> = {
 
 const ALL_NODE_TYPES = Object.keys(ALL_NODE_TYPES_MAP) as NodeType['nodeType'][]
 
+const INTERNAL_IGNORED_FIELDS: Partial<
+  Record<NodeType['nodeType'], ReadonlySet<string>>
+> = {
+  component: new Set(['version']),
+  'component-api': new Set(['version']),
+  'component-node': new Set(['type']),
+  formula: new Set(['type']),
+  'action-model': new Set(['version']),
+  'project-action': new Set(['version']),
+  'style-declaration': new Set(['element']),
+  'style-variable': new Set(['element']),
+  'style-variant': new Set(['element']),
+  'custom-property': new Set(['element', 'variant']),
+  'component-event': new Set(['component']),
+  'action-custom-model-argument': new Set(['action']),
+  'action-custom-model-event': new Set(['action', 'event']),
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  isObject(value) && !Array.isArray(value)
+
+interface MatchContext {
+  before: string
+  matched: string
+  after: string
+}
+
 type MatchResult =
   | {
-      hasMatch: boolean
-      context: { before: string; matched: string; after: string }
+      hasMatch: true
+      context: MatchContext
+      field?: string
     }
-  | boolean
+  | false
 
 function makeMatch(str: string, index: number, length: number): MatchResult {
   return {
@@ -62,225 +99,337 @@ function fullMatch(matched: string): MatchResult {
 
 function checkStringMatch(
   stringVal: string,
-  targetValue: string,
-  isExact: boolean,
+  targetLower: string,
+  exact: boolean,
 ): MatchResult {
-  const stringValueLower = stringVal.toLowerCase()
-  const targetValueLower = targetValue.toLowerCase()
+  if (targetLower === '') {
+    return stringVal === '' ? fullMatch('') : false
+  }
 
-  if (targetValueLower === '') {
-    return stringValueLower === ''
-      ? { hasMatch: true, context: { before: '', matched: '', after: '' } }
+  if (exact) {
+    if (stringVal.length !== targetLower.length) {
+      return false
+    }
+    return stringVal.toLowerCase() === targetLower
+      ? fullMatch(stringVal)
       : false
   }
 
-  if (isExact) {
-    // Attempt JSON structural match for bracket/brace targets
-    if (isJsonStructuralTarget(targetValue)) {
-      try {
-        // JSON parse only used for structural equality — not reproduced as output
-        const parsed = JSON.parse(targetValue)
-        if (equal(stringVal, parsed) || equal(JSON.parse(stringVal), parsed)) {
-          return fullMatch(stringVal)
-        }
-      } catch {
-        // fall through to string comparison
-      }
-    }
-    return stringValueLower === targetValueLower ? fullMatch(stringVal) : false
+  if (stringVal.length < targetLower.length) {
+    return false
   }
 
-  const index = stringValueLower.indexOf(targetValueLower)
-  return index !== -1 ? makeMatch(stringVal, index, targetValue.length) : false
+  const index = stringVal.toLowerCase().indexOf(targetLower)
+  return index !== -1 ? makeMatch(stringVal, index, targetLower.length) : false
 }
 
-function matchRegex(value: any, matcher: RegExp, key?: string): MatchResult {
-  const check = (v: any): MatchResult => {
-    const str = String(v)
-    const m = str.match(matcher)
-    if (!m) {
-      if (key) {
-        const combined = `${key}: ${str}`
-        const mCombined = combined.match(matcher)
-        if (mCombined) {
-          return {
-            hasMatch: true,
-            context: {
-              before: combined.slice(0, mCombined.index),
-              matched: combined.slice(
-                mCombined.index ?? 0,
-                (mCombined.index ?? 0) + mCombined[0].length,
-              ),
-              after: combined.slice(
-                (mCombined.index ?? 0) + mCombined[0].length,
-              ),
-            },
-          }
-        }
-      }
-      return false
-    }
-
-    return makeMatch(str, m.index ?? 0, m[0].length)
+function matchRegex(
+  value: unknown,
+  matcher: RegExp,
+  key?: string,
+): MatchResult {
+  if (!isDefined(value) || isObject(value)) {
+    return false
   }
 
-  if (!Array.isArray(value)) {
-    return check(value)
+  const str = String(value)
+  const m = str.match(matcher)
+  if (!m) {
+    if (key) {
+      const combined = `${key}: ${str}`
+      const mCombined = combined.match(matcher)
+      if (mCombined) {
+        return makeMatch(combined, mCombined.index ?? 0, mCombined[0].length)
+      }
+    }
+    return false
+  }
+
+  return makeMatch(str, m.index ?? 0, m[0].length)
+}
+
+function matchString(
+  valToCheck: unknown,
+  targetLower: string,
+  exact: boolean,
+): MatchResult {
+  if (typeof valToCheck === 'string') {
+    return checkStringMatch(valToCheck, targetLower, exact)
+  }
+
+  if (typeof valToCheck === 'boolean' || typeof valToCheck === 'number') {
+    return checkStringMatch(String(valToCheck), targetLower, exact)
+  }
+
+  if (!Array.isArray(valToCheck)) {
+    return false
+  }
+
+  let allPrimitives = true
+  for (let i = 0; i < valToCheck.length; i++) {
+    const v: unknown = valToCheck[i]
+    if (isRecord(v)) {
+      allPrimitives = false
+      if (v.type === 'value' || v.type === 'formula') {
+        const inner = matchString(v.value, targetLower, exact)
+        if (inner) {
+          return inner
+        }
+      }
+      continue
+    }
+    if (typeof v !== 'string' && typeof v !== 'number') {
+      allPrimitives = false
+    }
+    const m = matchString(v, targetLower, exact)
+    if (m) {
+      return m
+    }
+  }
+
+  if (targetLower.includes(',') && allPrimitives && valToCheck.length > 0) {
+    for (const sep of [',', ', ']) {
+      const res = checkStringMatch(valToCheck.join(sep), targetLower, exact)
+      if (res) {
+        return res
+      }
+    }
   }
 
   return false
 }
 
-function matchString(value: any, matcher: string, key?: string): MatchResult {
-  const isExact = matcher.startsWith('"') && matcher.endsWith('"')
-  const targetValue = isExact ? matcher.slice(1, -1) : matcher
-  const valToCheck = value
-
-  if (Array.isArray(valToCheck)) {
-    const isExactStructural = isExact && isJsonStructuralTarget(targetValue)
-
-    if (!isExactStructural) {
-      for (const v of valToCheck) {
-        if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
-          if (v.type === 'value' || v.type === 'formula') {
-            const inner = matchString(v.value, matcher)
-            if (typeof inner === 'object' && inner.hasMatch) {
-              return inner
-            }
-          }
-          continue
-        }
-        const m = matchString(v, matcher)
-        if (typeof m === 'object' && m.hasMatch) {
-          return m
-        }
-      }
-
-      for (const sep of [',', ', ']) {
-        const res = checkStringMatch(valToCheck.join(sep), targetValue, isExact)
-        if (res) {
-          return res
-        }
-      }
-      return false
-    }
-
-    return checkStringMatch(String(valToCheck), targetValue, isExact)
-  }
-
-  if (typeof valToCheck === 'object' && valToCheck !== null) {
-    if (isExact) {
-      if (isJsonStructuralTarget(targetValue)) {
-        try {
-          if (equal(valToCheck, JSON.parse(targetValue)))
-            return fullMatch(targetValue)
-        } catch {
-          // fall through
-        }
-      }
-      return false
-    }
-
-    const stringified = String(valToCheck)
-    if (
-      stringified === '[object Object]' &&
-      targetValue.toLowerCase() !== '[object object]'
-    ) {
-      return false
-    }
-
-    return checkStringMatch(stringified, targetValue, isExact)
-  }
-
-  const matchRes = checkStringMatch(String(valToCheck), targetValue, isExact)
-  if (
-    typeof matchRes === 'object' &&
-    matchRes.hasMatch &&
-    key?.toLowerCase().includes(targetValue.toLowerCase())
-  ) {
-    return matchRes
-  }
-
-  return matchRes
-}
-
-function isMatch(
-  value: any,
-  matcher: string | RegExp | object | null,
+function evaluateFreeTextOnValue(
+  val: unknown,
+  token: FreeTextToken,
   key?: string,
 ): MatchResult {
-  if (matcher instanceof RegExp) {
-    return matchRegex(value, matcher, key)
+  if (token.value instanceof RegExp) {
+    return matchRegex(val, token.value, key)
   }
-
-  if (typeof matcher === 'string') {
-    return matchString(value, matcher, key)
-  }
-
-  if (Array.isArray(matcher)) {
-    return (
-      Array.isArray(value) &&
-      value.length >= matcher.length &&
-      matcher.every((m, i) => equal(value[i], m))
-    )
-  }
-
-  if (typeof matcher === 'object' && matcher !== null) {
-    if (typeof value !== 'object' || value === null) {
-      return false
-    }
-    for (const key in matcher) {
-      if (!equal(value[key], (matcher as any)[key])) {
-        return false
-      }
-    }
-    return true
-  }
-
-  return value === matcher
+  return matchString(val, token.value.toLowerCase(), token.exact)
 }
 
-function getValueByPath(
-  obj: any,
-  path: string,
-): { value: any; found: boolean } {
-  const parts: string[] = []
-  const partRegex = /"([^"]+)"|'([^']+)'|([^.\s]+)/g
-  let match
-  const trimmedPath = path.trim()
-
-  while ((match = partRegex.exec(trimmedPath)) !== null) {
-    parts.push(match[1] || match[2] || match[3])
+function matchMetadataComments(
+  metadata: unknown,
+  token: FreeTextToken,
+): MatchResult {
+  if (!isRecord(metadata)) {
+    return false
   }
-
-  if (trimmedPath.includes('*')) {
-    const results: any[] = []
-    const walk = (curr: any, i: number) => {
-      if (i === parts.length) {
-        results.push(curr)
-        return
-      }
-      if (curr === null || typeof curr !== 'object') {
-        return
-      }
-      if (parts[i] === '*') {
-        for (const k in curr) walk(curr[k], i + 1)
-      } else if (parts[i] in curr) {
-        walk(curr[parts[i]], i + 1)
+  const comments = metadata.comments
+  if (!isRecord(comments)) {
+    return false
+  }
+  for (const commentKey in comments) {
+    const entry = comments[commentKey]
+    if (isRecord(entry) && typeof entry.text === 'string') {
+      const m = evaluateFreeTextOnValue(entry.text, token, 'comments')
+      if (m) {
+        return { ...m, field: 'comments' }
       }
     }
-    walk(obj, 0)
-    return { value: results, found: results.length > 0 }
+  }
+  return false
+}
+
+function matchFreeTextOnNode(options: {
+  data: NodeType
+  token: FreeTextToken
+  skippedFields?: Record<string, string[]>
+  allowChildTextMatch: boolean
+}): MatchResult {
+  const { data, token, skippedFields, allowChildTextMatch } = options
+  const { value, nodeType } = data
+  if (!isObject(value)) {
+    return false
   }
 
-  let curr = obj
-  for (const p of parts) {
-    if (curr === null || typeof curr !== 'object' || !(p in curr)) {
-      return { value: undefined, found: false }
+  let target = value as Record<string, unknown>
+  if (
+    nodeType === 'component-test-scenario' &&
+    'scenarioKey' in data &&
+    'component' in data
+  ) {
+    target = {
+      name: data.scenarioKey,
+      scenarioKey: data.scenarioKey,
+      component: data.component.name,
+      ...target,
     }
-    curr = curr[p]
+  } else if (data.nodeType === 'project-instruction') {
+    // Instructions are keyed by name and have no name field of their own
+    target = { name: data.instructionName, ...target }
   }
-  return { value: curr, found: true }
+
+  // Unwrap synthetic wrapper NodeTypes so their actual user-facing fields are searched
+  if (nodeType === 'component-event') {
+    const nameMatch = evaluateFreeTextOnValue(
+      data.value.event.name,
+      token,
+      'name',
+    )
+    if (nameMatch) {
+      return { ...nameMatch, field: 'name' }
+    }
+    return matchMetadataComments(data.value.event['@nordcraft/metadata'], token)
+  }
+
+  if (nodeType === 'project-theme-property') {
+    const keyMatch = evaluateFreeTextOnValue(data.value.key, token, 'key')
+    if (keyMatch) {
+      return { ...keyMatch, field: 'key' }
+    }
+    const propDef = data.value.value
+    const initMatch = evaluateFreeTextOnValue(
+      propDef.initialValue,
+      token,
+      'initialValue',
+    )
+    if (initMatch) {
+      return { ...initMatch, field: 'initialValue' }
+    }
+    const descMatch = evaluateFreeTextOnValue(
+      propDef.description,
+      token,
+      'description',
+    )
+    if (descMatch) {
+      return { ...descMatch, field: 'description' }
+    }
+    return false
+  }
+
+  const skippedForType = skippedFields?.[nodeType]
+  const internalIgnored = INTERNAL_IGNORED_FIELDS[nodeType]
+
+  for (const k in target) {
+    if (skippedForType?.includes(k) || internalIgnored?.has(k)) {
+      continue
+    }
+    if (k === '@nordcraft/metadata') {
+      const commentMatch = matchMetadataComments(target[k], token)
+      if (commentMatch) {
+        return commentMatch
+      }
+      continue
+    }
+    const v = target[k]
+    if (
+      nodeType === 'component' &&
+      k === 'meta' &&
+      isRecord(v) &&
+      'description' in v
+    ) {
+      const descMatch = evaluateFreeTextOnValue(
+        v.description,
+        token,
+        'meta.description',
+      )
+      if (descMatch) {
+        return {
+          ...descMatch,
+          field: descMatch.field ?? 'meta.description',
+        }
+      }
+    }
+    if (nodeType === 'component-test-scenario' && isRecord(v)) {
+      for (const subKey in v) {
+        const subMatch = evaluateFreeTextOnValue(v[subKey], token, subKey)
+        if (subMatch) {
+          return {
+            ...subMatch,
+            field: subMatch.field ?? `${k}.${subKey}`,
+          }
+        }
+      }
+      continue
+    }
+    if (v === null && nodeType === 'formula' && k === 'value') {
+      const m = evaluateFreeTextOnValue('null', token, k)
+      if (m) {
+        return { ...m, field: k }
+      }
+      continue
+    }
+    if (!isDefined(v) || isRecord(v)) {
+      continue
+    }
+    const fieldMatch = evaluateFreeTextOnValue(v, token, k)
+    if (fieldMatch) {
+      return {
+        ...fieldMatch,
+        field: fieldMatch.field ?? k,
+      }
+    }
+  }
+
+  // If paired with a node selector (e.g. `<button> "Submit"`), also inspect immediate child text nodes
+  if (
+    allowChildTextMatch &&
+    data.nodeType === 'component-node' &&
+    isDefined(data.value) &&
+    (data.value.type === 'element' || data.value.type === 'component') &&
+    data.path[0] === 'components'
+  ) {
+    const compName = String(data.path[1])
+    const compNodes = data.files.components[compName]?.nodes
+    for (const childId of data.value.children ?? []) {
+      const childNode = compNodes?.[childId]
+      if (childNode?.type === 'text' && childNode.value.type === 'value') {
+        const textMatch = evaluateFreeTextOnValue(
+          childNode.value.value,
+          token,
+          'children',
+        )
+        if (textMatch) {
+          return {
+            ...textMatch,
+            field: 'children',
+          }
+        }
+      }
+    }
+  }
+
+  return false
+}
+
+function computeTargetNodeTypes(
+  tokens: SearchQueryToken[],
+): NodeType['nodeType'][] {
+  let candidateSet: Set<NodeType['nodeType']> | null = null
+
+  for (const token of tokens) {
+    let tokenTypes: NodeType['nodeType'][] | null = null
+    switch (token.kind) {
+      case 'selector':
+        tokenTypes = ['component-node']
+        break
+      case 'reference':
+        tokenTypes = getNodeTypesForReference(token)
+        break
+      case 'freeText':
+        tokenTypes = null
+        break
+    }
+
+    if (tokenTypes !== null) {
+      if (candidateSet === null) {
+        candidateSet = new Set(tokenTypes)
+      } else {
+        const nextSet = new Set<NodeType['nodeType']>()
+        for (const t of tokenTypes) {
+          if (candidateSet.has(t)) {
+            nextSet.add(t)
+          }
+        }
+        candidateSet = nextSet
+      }
+    }
+  }
+
+  return candidateSet ? Array.from(candidateSet) : ALL_NODE_TYPES
 }
 
 export function createFieldSearchRule({
@@ -291,174 +440,81 @@ export function createFieldSearchRule({
   withDetails?: boolean
   skippedFields?: Record<string, string[]>
 }): SearchRule {
-  const parsedQuery = parseSearchQuery(query)
+  const parsedTokens = parseSearchQuery(query)
   const reportedPaths = new Set<string>()
-
-  function evaluateFieldsObject(
-    val: any,
-    fieldsObj: Record<string, string | RegExp>,
-  ): MatchResult {
-    let lastMatch: MatchResult = true
-    for (const f in fieldsObj) {
-      const m = fieldsObj[f]
-
-      const { value: fv, found } = getValueByPath(val, f)
-      if (!found) {
-        return false
-      }
-
-      const matchResult = isMatch(fv, m, f)
-      if (!matchResult) {
-        return false
-      }
-
-      if (typeof matchResult === 'object' && matchResult.hasMatch) {
-        lastMatch = { ...matchResult, field: f } as any
-      }
-    }
-
-    return lastMatch
-  }
-
-  function evaluateValue(val: any, part: any, key: string): MatchResult {
-    const { fields, exclude } = part
-
-    if (!fields) {
-      return !exclude
-    }
-
-    let matched: MatchResult = false
-
-    if (
-      typeof fields === 'object' &&
-      !Array.isArray(fields) &&
-      !(fields instanceof RegExp)
-    ) {
-      matched = evaluateFieldsObject(
-        val,
-        fields as Record<string, string | RegExp>,
-      )
-    } else {
-      const matchResult = isMatch(val, fields, key)
-      matched =
-        typeof matchResult === 'object' && matchResult.hasMatch
-          ? matchResult
-          : !!matchResult
-    }
-
-    return exclude ? !matched : matched
-  }
-
-  const queryNodeTypes = parsedQuery.map((p) => p.nodeType).filter(isDefined)
+  const hasSelectorToken = parsedTokens.some((t) => t.kind === 'selector')
+  const targetNodeTypes =
+    parsedTokens.length > 0 ? computeTargetNodeTypes(parsedTokens) : []
 
   return {
-    nodeTypes: queryNodeTypes.length > 0 ? queryNodeTypes : ALL_NODE_TYPES,
+    nodeTypes: targetNodeTypes,
+    shouldTraverseChildType: (parent, childNodeType) => {
+      if (parent.nodeType !== 'component') {
+        return true
+      }
+      for (const token of parsedTokens) {
+        if (token.kind === 'reference') {
+          if (
+            !shouldReferenceTraverseComponentChild(parent, childNodeType, token)
+          ) {
+            return false
+          }
+        }
+      }
+      return true
+    },
     visit: (report, data) => {
       const { path, value, nodeType } = data
-      if (
-        typeof value !== 'object' ||
-        value === null ||
-        parsedQuery.length === 0
-      )
+      if (!isObject(value) || parsedTokens.length === 0) {
         return
-
-      let target = value as Record<string, unknown>
-      if (
-        nodeType === 'component-test-scenario' &&
-        'scenarioKey' in data &&
-        'component' in data
-      ) {
-        target = {
-          name: data.scenarioKey,
-          scenarioKey: data.scenarioKey,
-          component: data.component.name,
-          ...target,
-        }
-      } else if (data.nodeType === 'project-instruction') {
-        // Instructions are keyed by name and have no name field of their own
-        target = { name: data.instructionName, ...target }
       }
 
-      let matchContext: any = null
+      let matchContext: MatchContext | null = null
       let matchedFieldName: string | null = null
 
-      const allMatched = parsedQuery.every((p) => {
-        if (p.nodeType && nodeType !== p.nodeType) {
-          return false
-        }
-
-        const evalRes = evaluateValue(target, p, '')
-        if (evalRes) {
-          if (typeof evalRes === 'object' && evalRes.hasMatch) {
-            matchContext = evalRes.context
-            matchedFieldName = (evalRes as any).field ?? matchedFieldName
-          }
-          return true
-        }
-
-        for (const k in target) {
-          if (
-            (skippedFields?.[nodeType] as Array<string> | undefined)?.includes(
-              k,
-            )
-          ) {
-            continue
-          }
-
-          const v = target[k]
-          const resValue = evaluateValue(v, p, k)
-          if (resValue) {
-            if (typeof resValue === 'object' && resValue.hasMatch) {
-              matchContext = resValue.context
-              matchedFieldName = (resValue as any).field ?? k
+      for (const token of parsedTokens) {
+        switch (token.kind) {
+          case 'selector': {
+            if (!matchNodeSelector(data, token)) {
+              return
             }
-            return true
+            break
           }
-
-          if (
-            nodeType === 'component-test-scenario' &&
-            typeof v === 'object' &&
-            v !== null &&
-            !Array.isArray(v)
-          ) {
-            for (const subKey in v) {
-              const subVal = (v as Record<string, unknown>)[subKey]
-              const subRes = evaluateValue(subVal, p, subKey)
-              if (subRes) {
-                if (typeof subRes === 'object' && subRes.hasMatch) {
-                  matchContext = subRes.context
-                  matchedFieldName = (subRes as any).field ?? `${k}.${subKey}`
-                }
-                return true
-              }
+          case 'reference': {
+            if (!matchReferenceToken(data, token)) {
+              return
             }
+            break
+          }
+          case 'freeText': {
+            const freeTextRes = matchFreeTextOnNode({
+              data,
+              token,
+              skippedFields,
+              allowChildTextMatch: hasSelectorToken,
+            })
+            if (!freeTextRes) {
+              return
+            }
+            matchContext = freeTextRes.context
+            matchedFieldName = freeTextRes.field ?? matchedFieldName
+            break
           }
         }
+      }
 
-        return false
-      })
-
-      if (allMatched) {
-        const pk = path.join('.')
-        if (!reportedPaths.has(pk)) {
-          reportedPaths.add(pk)
-          report({
-            path,
-            details: {
-              context: matchContext,
-              field: matchedFieldName,
-              nodeType,
-            },
-          })
-        }
+      const pk = path.join('.')
+      if (!reportedPaths.has(pk)) {
+        reportedPaths.add(pk)
+        report({
+          path,
+          details: {
+            context: matchContext,
+            field: matchedFieldName,
+            nodeType,
+          },
+        })
       }
     },
   }
-}
-
-function isJsonStructuralTarget(targetValue: string): boolean {
-  return (
-    (targetValue.startsWith('[') && targetValue.endsWith(']')) ||
-    (targetValue.startsWith('{') && targetValue.endsWith('}'))
-  )
 }
