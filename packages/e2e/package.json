@@ -11,7 +11,7 @@
   "dependencies": {},
   "devDependencies": {
     "@playwright/test": "1.65.2",
-    "hono": "4.13.14",
+    "hono": "4.13.23",
     "playwright": "1.65.2"
   }
 }
