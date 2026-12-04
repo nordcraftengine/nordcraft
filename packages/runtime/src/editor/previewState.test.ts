@@ -5,7 +5,7 @@ import '../happydom'
 import { signal } from '../signal/signal'
 import { EMPTY_COMPONENT_DATA } from './componentData'
 import { env } from './global'
-import { applyPreviewState } from './previewState'
+import { applyPreviewState, applyTemporaryPreviewState } from './previewState'
 
 describe('applyPreviewState', () => {
   beforeEach(() => {
@@ -295,5 +295,171 @@ describe('applyPreviewState', () => {
     })
 
     expect(dataSignal.get().Apis?.getUsers).toBeUndefined()
+  })
+})
+
+describe('applyTemporaryPreviewState', () => {
+  test('restores live API responses after capturing with temporary API mocks', () => {
+    const component: Component = {
+      name: 'UserList',
+      attributes: { title: { name: 'title', testValue: 'Users' } },
+      variables: {},
+      nodes: {},
+    }
+
+    const dataSignal = signal<ComponentData>({
+      ...EMPTY_COMPONENT_DATA,
+      Attributes: { title: 'Users' },
+      Apis: {
+        getUsers: {
+          isLoading: false,
+          data: [{ id: 'live-1', name: 'Live User' }],
+          error: null,
+        },
+      },
+    })
+
+    const apply = (
+      overrides: Parameters<typeof applyPreviewState>[0]['overrides'],
+    ) =>
+      applyPreviewState({
+        overrides,
+        component,
+        dataSignal,
+        ctx: null,
+        env,
+      })
+
+    const restore = applyTemporaryPreviewState({
+      overrides: {
+        attributes: { title: 'Loading Users' },
+        apis: {
+          getUsers: {
+            isLoading: true,
+            data: null,
+            error: null,
+          },
+        },
+      },
+      previousOverrides: null,
+      apply,
+      dataSignal,
+    })
+
+    const duringCapture = {
+      Attributes: dataSignal.get().Attributes,
+      Apis: dataSignal.get().Apis,
+    }
+
+    restore()
+
+    const afterRestore = {
+      Attributes: dataSignal.get().Attributes,
+      Apis: dataSignal.get().Apis,
+    }
+
+    expect({ duringCapture, afterRestore }).toEqual({
+      duringCapture: {
+        Attributes: { title: 'Loading Users' },
+        Apis: {
+          getUsers: {
+            isLoading: true,
+            data: null,
+            error: null,
+          },
+        },
+      },
+      afterRestore: {
+        Attributes: { title: 'Users' },
+        Apis: {
+          getUsers: {
+            isLoading: false,
+            data: [{ id: 'live-1', name: 'Live User' }],
+            error: null,
+          },
+        },
+      },
+    })
+  })
+
+  test('clears previous scenario API mocks during a temporary scenario without APIs and restores them afterward', () => {
+    const component: Component = {
+      name: 'UserCard',
+      attributes: { compact: { name: 'compact', testValue: false } },
+      variables: {},
+      nodes: {},
+    }
+
+    const previousOverrides = {
+      attributes: { compact: false },
+      apis: {
+        getUser: {
+          isLoading: false,
+          data: null,
+          error: 'Previous scenario error',
+        },
+      },
+    }
+
+    const dataSignal = signal<ComponentData>({
+      ...EMPTY_COMPONENT_DATA,
+      Attributes: { compact: false },
+      Apis: {
+        getUser: {
+          isLoading: false,
+          data: null,
+          error: 'Previous scenario error',
+        },
+      },
+    })
+
+    const apply = (
+      overrides: Parameters<typeof applyPreviewState>[0]['overrides'],
+    ) =>
+      applyPreviewState({
+        overrides,
+        component,
+        dataSignal,
+        ctx: null,
+        env,
+      })
+
+    const restore = applyTemporaryPreviewState({
+      overrides: {
+        attributes: { compact: true },
+      },
+      previousOverrides,
+      apply,
+      dataSignal,
+    })
+
+    const duringCapture = {
+      Attributes: dataSignal.get().Attributes,
+      Apis: dataSignal.get().Apis,
+    }
+
+    restore()
+
+    const afterRestore = {
+      Attributes: dataSignal.get().Attributes,
+      Apis: dataSignal.get().Apis,
+    }
+
+    expect({ duringCapture, afterRestore }).toEqual({
+      duringCapture: {
+        Attributes: { compact: true },
+        Apis: {},
+      },
+      afterRestore: {
+        Attributes: { compact: false },
+        Apis: {
+          getUser: {
+            isLoading: false,
+            data: null,
+            error: 'Previous scenario error',
+          },
+        },
+      },
+    })
   })
 })

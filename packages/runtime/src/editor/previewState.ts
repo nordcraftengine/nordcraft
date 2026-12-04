@@ -162,3 +162,31 @@ export const applyPreviewState = (options: {
 
   syncOverlayRects?.()
 }
+
+export const applyTemporaryPreviewState = (options: {
+  overrides: Nullable<TestScenario>
+  previousOverrides?: Nullable<TestScenario>
+  apply: (overrides: Nullable<TestScenario>) => void
+  dataSignal: Signal<ComponentData>
+}) => {
+  const { overrides, previousOverrides, apply, dataSignal } = options
+  const previousApis = { ...(dataSignal.get().Apis ?? {}) }
+  if (previousOverrides?.apis) {
+    const cleanedApis = { ...previousApis }
+    for (const key of Object.keys(previousOverrides.apis)) {
+      delete cleanedApis[key]
+    }
+    dataSignal.update((data) => ({
+      ...data,
+      Apis: cleanedApis,
+    }))
+  }
+  apply(overrides)
+  return () => {
+    apply(previousOverrides ?? null)
+    dataSignal.update((data) => ({
+      ...data,
+      Apis: previousApis,
+    }))
+  }
+}

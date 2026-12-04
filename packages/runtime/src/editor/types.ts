@@ -168,7 +168,12 @@ export type NordcraftPreviewEvent =
       height: number
       enabled: boolean
     }
-  | { type: 'capture_screenshot'; id: string; viewportWidth?: number }
+  | {
+      type: 'capture_screenshot'
+      id: string
+      viewportWidth?: number
+      previewState?: TestScenario | null
+    }
   | { type: 'canvas_style'; css: string; bodyCss?: string }
   | GetSnapTargetsMessage
 
