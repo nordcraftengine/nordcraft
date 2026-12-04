@@ -76,6 +76,7 @@ import { postMessageToEditor } from './editor/postMessageToEditor'
 import { applyPreviewResources } from './editor/previewResources'
 import {
   applyPreviewState,
+  applyTemporaryPreviewState,
   type PreviewStateOverrides,
 } from './editor/previewState'
 import {
@@ -912,7 +913,23 @@ export const createRoot = (
           break
         }
         case 'capture_screenshot': {
-          await captureScreenshot(message.data)
+          await captureScreenshot(message.data, {
+            applyPreviewState: (overrides) => {
+              const restore = applyTemporaryPreviewState({
+                overrides,
+                previousOverrides: previewStateOverrides,
+                apply: handleApplyPreviewState,
+                dataSignal,
+              })
+              return () => {
+                restore()
+                requestResizeCanvas(
+                  resizeCanvasOptions,
+                  requestSyncOverlayRects,
+                )
+              }
+            },
+          })
           break
         }
         case 'canvas_style': {
