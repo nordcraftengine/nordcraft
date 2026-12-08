@@ -1,3 +1,4 @@
+import { getConnInfo } from '@hono/bun'
 import type {
   Component,
   PageComponent,
@@ -9,7 +10,6 @@ import type {
   ToddleProject,
 } from '@nordcraft/ssr'
 import { describe, expect, it } from 'bun:test'
-import { getConnInfo } from 'hono/bun'
 import { getApp } from '../app'
 import { pageComponentsHandler } from './pageComponents'
 
