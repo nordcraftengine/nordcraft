@@ -1,8 +1,18 @@
-import type { ComponentData, FormulaContext } from '@nordcraft/core'
+import type {
+  ApiMethod,
+  ApiParserMode,
+  ApiPerformance,
+  ApiStatus,
+  ComponentData,
+  FormulaContext,
+  LegacyApiStatus,
+  RedirectStatusCode,
+} from '@nordcraft/core'
 import {
   applyFormula,
   createApiRequest,
   easySort,
+  filterApiStatusHeaders,
   HttpMethodsWithAllowedBody,
   isApiError,
   isDefined,
@@ -14,12 +24,6 @@ import {
   toBoolean,
   ToddleApiV2,
   validateUrl,
-  type ApiMethod,
-  type ApiParserMode,
-  type ApiPerformance,
-  type ApiStatus,
-  type LegacyApiStatus,
-  type RedirectStatusCode,
 } from '@nordcraft/core'
 import {
   applyTemplateValues,
@@ -27,6 +31,7 @@ import {
   sortApiEntries,
   type ApiCache,
   type ApiEvaluator,
+  type UpdateApiCache,
 } from '@nordcraft/ssr'
 
 export const evaluateComponentApis: ApiEvaluator = async ({
@@ -51,17 +56,15 @@ export const evaluateComponentApis: ApiEvaluator = async ({
       sortedApis
         .filter(([_, api]) => api.dependsOn.length === 0)
         .map(async ([name, api]) => {
-          const { response, cacheKey } = await fetchApi({
+          const response = await fetchApi({
             api,
             formulaContext,
             data,
             req,
             apiCache,
+            updateApiCache,
             componentName: component.name,
           })
-          if (isDefined(cacheKey)) {
-            updateApiCache(String(cacheKey), response)
-          }
           return [name, response]
         }),
     ),
@@ -76,21 +79,19 @@ export const evaluateComponentApis: ApiEvaluator = async ({
   const dependentApiResponses: Record<string, LegacyApiStatus | ApiStatus> = {}
   for (const [_, api] of dependentApis) {
     // Fetch dependent APIs sequentially
-    const { response, cacheKey } = await fetchApi({
+    const response = await fetchApi({
       api,
       formulaContext,
       data,
       req,
       apiCache,
+      updateApiCache,
       componentName: component.name,
     })
     dependentApiResponses[api.name] = response
     data.Apis = {
       ...data.Apis,
       [api.name]: response,
-    }
-    if (isDefined(cacheKey)) {
-      updateApiCache(String(cacheKey), response)
     }
   }
   return {
@@ -105,6 +106,7 @@ const fetchApi = async ({
   data,
   req,
   apiCache,
+  updateApiCache,
   componentName,
 }: {
   api: ToddleApiV2<string>
@@ -112,11 +114,9 @@ const fetchApi = async ({
   data: ComponentData
   req: Request
   apiCache?: ApiCache
+  updateApiCache: UpdateApiCache
   componentName: string
-}): Promise<{
-  response: LegacyApiStatus | ApiStatus
-  cacheKey?: number
-}> => {
+}): Promise<ApiStatus> => {
   const evaluatedInputs = Object.entries(api.inputs).reduce<
     Record<string, unknown>
   >((acc, [key, value]) => {
@@ -144,11 +144,9 @@ const fetchApi = async ({
   if (!ssrEnabled || !autoFetch) {
     // Return early if the API is not enabled for SSR or autoFetch is disabled
     return {
-      response: {
-        data: null,
-        isLoading: autoFetch,
-        error: null,
-      },
+      data: null,
+      isLoading: autoFetch,
+      error: null,
     }
   }
 
@@ -159,67 +157,71 @@ const fetchApi = async ({
     data: apiData,
     baseUrl: url.origin,
   })
-  const cacheKey = requestHash(requestUrl, requestSettings)
+  // Cache key is computed strictly from request properties without SSR header-filter config
+  // so client hydration lookups match SSR cache entries.
+  const cacheKey = String(requestHash(requestUrl, requestSettings))
+  const serializedHeaders = api.server?.ssr?.serializedHeaders
 
-  if (apiCache?.[cacheKey]) {
-    // Return early if the response is already cached
-    return { response: apiCache[cacheKey] }
-  }
-
-  // Override potentially encoded cookies in url
-  requestUrl.searchParams.forEach((value, key) => {
-    requestUrl.searchParams.set(
-      key,
-      applyTemplateValues(value, formulaContext.env?.request?.cookies ?? {}),
-    )
-  })
-
-  if (
-    HttpMethodsWithAllowedBody.includes(requestSettings.method as ApiMethod) &&
-    toBoolean(
-      applyFormula(
-        api.server?.proxy?.useTemplatesInBody?.formula,
-        formulaContext,
-        apiData,
-      ),
-    )
-  ) {
-    // Adjust the body of the request
-    if (typeof requestSettings.body === 'string') {
-      requestSettings.body = applyTemplateValues(
-        requestSettings.body,
-        formulaContext.env?.request?.cookies ?? {},
+  let rawResponse = apiCache?.[cacheKey]
+  if (!rawResponse) {
+    // Override potentially encoded cookies in url
+    requestUrl.searchParams.forEach((value, key) => {
+      requestUrl.searchParams.set(
+        key,
+        applyTemplateValues(value, formulaContext.env?.request?.cookies ?? {}),
       )
+    })
+
+    if (
+      HttpMethodsWithAllowedBody.includes(
+        requestSettings.method as ApiMethod,
+      ) &&
+      toBoolean(
+        applyFormula(
+          api.server?.proxy?.useTemplatesInBody?.formula,
+          formulaContext,
+          apiData,
+        ),
+      )
+    ) {
+      // Adjust the body of the request
+      if (typeof requestSettings.body === 'string') {
+        requestSettings.body = applyTemplateValues(
+          requestSettings.body,
+          formulaContext.env?.request?.cookies ?? {},
+        )
+      }
     }
+
+    const defaultHeaders = new Headers({
+      ...mapHeadersToObject(req.headers),
+      // Override accept + accept-encoding to increase the chance that we can work with the response
+      // from an API fetched during SSR. Many servers don't support br encoding for instance.
+      accept: '*/*',
+      'accept-encoding': 'gzip, deflate',
+      ...mapHeadersToObject(requestSettings.headers),
+    })
+
+    const request = new Request(requestUrl.href, {
+      ...requestSettings,
+      headers: sanitizeProxyHeaders({
+        cookies: formulaContext.env?.request?.cookies ?? {},
+        headers: defaultHeaders,
+      }),
+    })
+
+    rawResponse = await fetchApiV2({
+      api,
+      formulaContext,
+      data: apiData,
+      req: request,
+      originalRequest: req,
+      componentName,
+    })
   }
 
-  const defaultHeaders = new Headers({
-    ...mapHeadersToObject(req.headers),
-    // Override accept + accept-encoding to increase the chance that we can work with the response
-    // from an API fetched during SSR. Many servers don't support br encoding for instance.
-    accept: '*/*',
-    'accept-encoding': 'gzip, deflate',
-    ...mapHeadersToObject(requestSettings.headers),
-  })
-
-  const request = new Request(requestUrl.href, {
-    ...requestSettings,
-    headers: sanitizeProxyHeaders({
-      cookies: formulaContext.env?.request?.cookies ?? {},
-      headers: defaultHeaders,
-    }),
-  })
-
-  const response = await fetchApiV2({
-    api,
-    formulaContext,
-    data: apiData,
-    req: request,
-    originalRequest: req,
-    componentName,
-  })
-
-  return { response, cacheKey }
+  updateApiCache(cacheKey, rawResponse, serializedHeaders)
+  return filterApiStatusHeaders(rawResponse, serializedHeaders)
 }
 
 const fetchApiV2 = async ({

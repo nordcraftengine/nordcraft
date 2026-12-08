@@ -233,6 +233,12 @@ const ApiRequestSchema: v.GenericSchema<unknown, ApiRequest> = v.pipe(
                     'Indicates if server-side rendering is enabled for this API request. This means the API will be executed on the server during the initial page load. Note: This can have performance implications for the loading of a page on slow APIs.',
                   ),
                 ),
+                serializedHeaders: v.pipe(
+                  v.nullish(v.array(v.string())),
+                  v.description(
+                    'Allowlist of response header names to serialize during SSR. When omitted, all response headers are serialized. When empty, no response headers are serialized.',
+                  ),
+                ),
               }),
             ),
             v.description('Server-side rendering settings.'),

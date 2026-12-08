@@ -19,6 +19,7 @@ import {
   DATA_ATTR_NODE_ID,
   DATA_ATTR_NODE_TYPE,
   DATA_NODE_TYPE_TEXT,
+  filterApiStatusHeaders,
   getNodeSelector,
   getPathClassName,
   isDefined,
@@ -31,7 +32,7 @@ import {
   VOID_HTML_ELEMENTS,
 } from '@nordcraft/core'
 import type { ProjectFiles, SsrFormulaHandler } from '../ssr.types'
-import type { ApiCache, ApiEvaluator } from './api'
+import type { ApiCache, ApiEvaluator, UpdateApiCache } from './api'
 import { escapeAttrValue, getNodeAttrs, toEncodedText } from './attributes'
 import {
   getComponentVariables,
@@ -111,7 +112,7 @@ const renderComponent = async ({
   packageName: string | undefined
   projectId: string
   req: Request
-  updateApiCache: (key: string, value: ApiStatus) => void
+  updateApiCache: UpdateApiCache
   addCustomProperty: (
     selector: string,
     rule: CustomPropertyRule,
@@ -778,7 +779,7 @@ const createComponent = async ({
   packageName: string | undefined
   projectId: string
   req: Request
-  updateApiCache: (key: string, value: ApiStatus) => void
+  updateApiCache: UpdateApiCache
   namespace?: SupportedNamespaces
   slotRepeatIndex?: number
   slotSuffix?: string
@@ -869,8 +870,25 @@ export const renderPageBody = async ({
   projectId: string
 }) => {
   const apiCache: ApiCache = {}
-  const updateApiCache = (key: string, value: ApiStatus) =>
-    (apiCache[key] = value)
+  // Track allowed serialized headers per cacheKey across all SSR consumers:
+  // null means at least one legacy consumer requested all headers (no filtering).
+  const serializedHeadersByKey = new Map<string, Set<string> | null>()
+  const updateApiCache: UpdateApiCache = (key, value, serializedHeaders) => {
+    apiCache[key] = value
+    if (!isDefined(serializedHeaders)) {
+      serializedHeadersByKey.set(key, null)
+      return
+    }
+    const existing = serializedHeadersByKey.get(key)
+    if (existing === null) {
+      return
+    }
+    const allowed = existing ?? new Set<string>()
+    for (const header of serializedHeaders) {
+      allowed.add(header)
+    }
+    serializedHeadersByKey.set(key, allowed)
+  }
   const customProperties: Map<string, Set<string>> = new Map()
   const addCustomProperty = (
     selector: string,
@@ -925,9 +943,18 @@ export const renderPageBody = async ({
     updateApiCache,
     addCustomProperty,
   })
+  const serializedApiCache: ApiCache = {}
+  for (const [key, status] of Object.entries(apiCache)) {
+    const allowed = serializedHeadersByKey.get(key)
+    serializedApiCache[key] =
+      allowed instanceof Set
+        ? filterApiStatusHeaders(status, Array.from(allowed))
+        : status
+  }
+
   return {
     html,
-    apiCache,
+    apiCache: serializedApiCache,
     customProperties: [...customProperties]
       .map(([selector, vars]) =>
         selector.replace('__RULES__', Array.from(vars).join(';\n')),

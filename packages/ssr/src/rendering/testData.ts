@@ -170,6 +170,28 @@ export const removeTestData = (component: Component): Component => {
   )
 }
 
+/**
+ * Strips server-only SSR API settings (such as `serializedHeaders`) from component
+ * definitions before serializing them for client-side execution.
+ */
+export const removeServerSsrData = (component: Component): Component => {
+  if (!component.apis) {
+    return component
+  }
+  return {
+    ...component,
+    apis: mapObject(component.apis, ([key, api]) => [
+      key,
+      !isDefined(api) || isLegacyApi(api)
+        ? api
+        : {
+            ...api,
+            ...(api.server ? { server: omitKeys(api.server, ['ssr']) } : {}),
+          },
+    ]),
+  }
+}
+
 const processNodes = (
   nodes: Component['nodes'],
 ): Record<string, NodeModel> | undefined => {

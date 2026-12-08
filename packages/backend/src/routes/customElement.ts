@@ -8,6 +8,7 @@ import type { ProjectFilesWithCustomCode } from '@nordcraft/ssr'
 import {
   getCustomElementFontLoaderScript,
   getFontCssUrl,
+  removeServerSsrData,
   removeTestData,
   replaceTagInNodes,
   resolveClasses,
@@ -197,6 +198,7 @@ defineComponents(${JSON.stringify([component.name])}, ${JSON.stringify({
         components: includedComponents
           .map(replaceTagInNodes(safeCustomElementName(component.name), 'div'))
           .map(removeTestData)
+          .map(removeServerSsrData)
           .map(transformRelativePaths(url.origin))
           .map(resolveClasses({ clearStyle: false })),
       })}, toddle);

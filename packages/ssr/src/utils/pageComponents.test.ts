@@ -288,4 +288,104 @@ describe('getPageComponentsData', () => {
       ],
     })
   })
+
+  test('strips server.ssr from page and included component APIs while preserving server.proxy', () => {
+    const page: PageComponent = {
+      name: 'HomePage',
+      page: 'HomePage',
+      route: { path: [], query: {} },
+      nodes: {
+        root: {
+          type: 'element',
+          tag: 'div',
+          attrs: {},
+          style: {},
+          events: {},
+          classes: {},
+          children: ['child'],
+        },
+        child: {
+          type: 'component',
+          name: 'ChildCard',
+          attrs: {},
+          children: [],
+          events: {},
+        },
+      },
+      apis: {
+        pageApi: {
+          name: 'pageApi',
+          type: 'http',
+          version: 2,
+          inputs: {},
+          server: {
+            ssr: {
+              enabled: { formula: valueFormula(true) },
+              serializedHeaders: ['x-total-count'],
+            },
+            proxy: {
+              enabled: { formula: valueFormula(true) },
+            },
+          },
+        },
+      },
+      variables: {},
+      workflows: {},
+    }
+    const child: Component = {
+      name: 'ChildCard',
+      nodes: {},
+      apis: {
+        childApi: {
+          name: 'childApi',
+          type: 'http',
+          version: 2,
+          inputs: {},
+          server: {
+            ssr: {
+              enabled: { formula: valueFormula(true) },
+              serializedHeaders: [],
+            },
+          },
+        },
+      },
+      variables: {},
+      workflows: {},
+    }
+    const result = getPageComponentsData({
+      page,
+      files: { components: { HomePage: page, ChildCard: child } },
+      projectId: 'my_project',
+    })
+
+    expect({
+      pageApis: result.component.apis,
+      childApis: result.components[0]?.apis,
+    }).toEqual({
+      pageApis: {
+        pageApi: {
+          name: 'pageApi',
+          type: 'http',
+          version: 2,
+          inputs: {},
+          server: {
+            proxy: {
+              enabled: { formula: valueFormula(true) },
+            },
+          },
+          dependsOn: [],
+        },
+      },
+      childApis: {
+        childApi: {
+          name: 'childApi',
+          type: 'http',
+          version: 2,
+          inputs: {},
+          server: {},
+          dependsOn: [],
+        },
+      },
+    })
+  })
 })

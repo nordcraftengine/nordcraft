@@ -3,6 +3,7 @@ import { invalidApiProxyBodySettingRule } from './invalidApiProxyBodySettingRule
 import { invalidApiProxyCookieSettingRule } from './invalidApiProxyCookieSettingRule'
 import { legacyApiRule } from './legacyApiRule'
 import { noReferenceApiRule } from './noReferenceApiRule'
+import { noReferenceApiSerializedHeaderRule } from './noReferenceApiSerializedHeaderRule'
 import { noReferenceApiServiceRule } from './noReferenceApiServiceRule'
 import { unknownApiInputRule } from './unknownApiInputRule'
 import { unknownApiRule } from './unknownApiRule'
@@ -16,6 +17,7 @@ export default [
   invalidApiProxyCookieSettingRule,
   legacyApiRule,
   noReferenceApiRule,
+  noReferenceApiSerializedHeaderRule,
   noReferenceApiServiceRule,
   unknownFetchInputRule,
   unknownApiInputRule,

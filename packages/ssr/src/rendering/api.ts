@@ -12,13 +12,19 @@ import type { ProjectFiles, SsrFormulaHandler } from '../ssr.types'
 
 export type ApiCache = Record<string, ApiStatus>
 
+export type UpdateApiCache = (
+  key: string,
+  value: ApiStatus,
+  serializedHeaders?: Nullable<string[]>,
+) => void
+
 export type ApiEvaluator = (args: {
   component: Component
   formulaContext: FormulaContext
   data: ComponentData
   req: Request
   apiCache: ApiCache
-  updateApiCache: (key: string, value: ApiStatus) => void
+  updateApiCache: UpdateApiCache
 }) => Promise<
   Record<
     string,

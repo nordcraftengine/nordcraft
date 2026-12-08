@@ -1,6 +1,6 @@
 import { valueFormula } from '@nordcraft/core'
 import { describe, expect, test } from 'bun:test'
-import { removeTestData } from './testData'
+import { removeServerSsrData, removeTestData } from './testData'
 
 describe('removeTestData', () => {
   test('it removes testValue from attributes', () => {
@@ -516,6 +516,100 @@ describe('removeTestData', () => {
     })
     expect(cleanedComponent).toEqual({
       name: 'test',
+    })
+  })
+  test('it preserves server.ssr in removeTestData so pre-compiled SSR routes retain SSR settings', () => {
+    const cleanedComponent = removeTestData({
+      name: 'test',
+      variables: {},
+      nodes: {},
+      attributes: {},
+      apis: {
+        userApi: {
+          name: 'userApi',
+          version: 2,
+          type: 'http',
+          inputs: {},
+          service: 'my-service',
+          servicePath: '/users',
+          server: {
+            ssr: {
+              enabled: { formula: { type: 'value', value: true } },
+              serializedHeaders: ['x-total-count'],
+            },
+            proxy: {
+              enabled: { formula: { type: 'value', value: true } },
+            },
+          },
+        },
+      },
+    })
+    expect(cleanedComponent).toEqual({
+      name: 'test',
+      apis: {
+        userApi: {
+          name: 'userApi',
+          version: 2,
+          type: 'http',
+          inputs: {},
+          server: {
+            ssr: {
+              enabled: { formula: { type: 'value', value: true } },
+              serializedHeaders: ['x-total-count'],
+            },
+            proxy: {
+              enabled: { formula: { type: 'value', value: true } },
+            },
+          },
+        },
+      },
+    })
+  })
+})
+
+describe('removeServerSsrData', () => {
+  test('strips server.ssr (including serializedHeaders) from v2 APIs while preserving server.proxy', () => {
+    const cleanedComponent = removeServerSsrData({
+      name: 'test',
+      variables: {},
+      nodes: {},
+      attributes: {},
+      apis: {
+        userApi: {
+          name: 'userApi',
+          version: 2,
+          type: 'http',
+          inputs: {},
+          server: {
+            ssr: {
+              enabled: { formula: { type: 'value', value: true } },
+              serializedHeaders: ['x-total-count'],
+            },
+            proxy: {
+              enabled: { formula: { type: 'value', value: true } },
+            },
+          },
+        },
+      },
+    })
+    expect(cleanedComponent).toEqual({
+      name: 'test',
+      variables: {},
+      nodes: {},
+      attributes: {},
+      apis: {
+        userApi: {
+          name: 'userApi',
+          version: 2,
+          type: 'http',
+          inputs: {},
+          server: {
+            proxy: {
+              enabled: { formula: { type: 'value', value: true } },
+            },
+          },
+        },
+      },
     })
   })
 })

@@ -1429,4 +1429,146 @@ describe('renderPageBody', () => {
       '<div data-id="0" data-node-id="root" class="dspZcA extra-class HomePage:root bnID nc-carousel-root"></div>',
     )
   })
+
+  test('filters apiCache response headers before returning based on serializedHeaders recorded via updateApiCache', async () => {
+    const childComponent: Component = {
+      name: 'ChildWidget',
+      nodes: {
+        root: {
+          type: 'element',
+          tag: 'span',
+          attrs: {},
+          style: {},
+          events: {},
+          classes: {},
+          children: [],
+        },
+      },
+      apis: {},
+      variables: {},
+      workflows: {},
+    }
+    const pageComponent: PageComponent = {
+      name: 'HomePage',
+      page: 'HomePage',
+      route: { path: [], query: {} },
+      nodes: {
+        root: {
+          type: 'element',
+          tag: 'div',
+          attrs: {},
+          style: {},
+          events: {},
+          classes: {},
+          children: ['child'],
+        },
+        child: {
+          type: 'component',
+          name: 'ChildWidget',
+          attrs: {},
+          events: {},
+          children: [],
+        },
+      },
+      apis: {},
+      variables: {},
+      workflows: {},
+    }
+    const req = new Request('http://localhost')
+    const files: ProjectFiles = {
+      components: {
+        HomePage: pageComponent,
+        ChildWidget: childComponent,
+      },
+    }
+    const { formulaContext, data } = getPageFormulaContext({
+      component: pageComponent,
+      branchName: 'main',
+      req,
+      logErrors: false,
+      files,
+    })
+
+    const rawHeaders = {
+      'content-type': 'application/json',
+      'x-total-count': '42',
+      'x-secret': 'sensitive',
+    }
+    const makeStatus = (id: string) => ({
+      data: { id },
+      isLoading: false,
+      error: null,
+      response: {
+        status: 200,
+        headers: rawHeaders,
+      },
+    })
+
+    const { apiCache } = await renderPageBody({
+      evaluateComponentApis: async ({ component, updateApiCache }) => {
+        if (component.name === 'HomePage') {
+          updateApiCache('legacy-key', makeStatus('legacy'), undefined)
+          updateApiCache('empty-key', makeStatus('empty'), [])
+          updateApiCache('shared-key', makeStatus('shared'), [])
+          updateApiCache('shared-legacy-key', makeStatus('shared-legacy'), [])
+        } else if (component.name === 'ChildWidget') {
+          updateApiCache('shared-key', makeStatus('shared'), ['X-Total-Count'])
+          updateApiCache(
+            'shared-legacy-key',
+            makeStatus('shared-legacy'),
+            undefined,
+          )
+        }
+        return {}
+      },
+      component: pageComponent,
+      formulaContext,
+      data,
+      env: formulaContext.env,
+      files,
+      includedComponents: [pageComponent, childComponent],
+      projectId: 'my-project',
+      req,
+    })
+
+    expect(apiCache).toEqual({
+      'legacy-key': {
+        data: { id: 'legacy' },
+        isLoading: false,
+        error: null,
+        response: {
+          status: 200,
+          headers: rawHeaders,
+        },
+      },
+      'empty-key': {
+        data: { id: 'empty' },
+        isLoading: false,
+        error: null,
+        response: {
+          status: 200,
+        },
+      },
+      'shared-key': {
+        data: { id: 'shared' },
+        isLoading: false,
+        error: null,
+        response: {
+          status: 200,
+          headers: {
+            'x-total-count': '42',
+          },
+        },
+      },
+      'shared-legacy-key': {
+        data: { id: 'shared-legacy' },
+        isLoading: false,
+        error: null,
+        response: {
+          status: 200,
+          headers: rawHeaders,
+        },
+      },
+    })
+  })
 })

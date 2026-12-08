@@ -214,6 +214,64 @@ describe('component schemas with valibot', () => {
       }
       expect(v.safeParse(ComponentAPISchema, api).success).toBe(true)
     })
+
+    test('validates api request with empty server.ssr.serializedHeaders', () => {
+      const api = {
+        version: 2 as const,
+        name: 'getUser',
+        type: 'http' as const,
+        inputs: {},
+        server: {
+          ssr: {
+            enabled: { formula: { type: 'value' as const, value: true } },
+            serializedHeaders: [] as string[],
+          },
+        },
+      }
+      expect(v.safeParse(ComponentAPISchema, api)).toEqual({
+        typed: true,
+        success: true,
+        output: api,
+        issues: undefined,
+      })
+    })
+
+    test('validates api request with allowlisted server.ssr.serializedHeaders', () => {
+      const api = {
+        version: 2 as const,
+        name: 'getUser',
+        type: 'http' as const,
+        inputs: {},
+        server: {
+          ssr: {
+            enabled: { formula: { type: 'value' as const, value: true } },
+            serializedHeaders: ['x-total-count', 'content-type'],
+          },
+        },
+      }
+      expect(v.safeParse(ComponentAPISchema, api)).toEqual({
+        typed: true,
+        success: true,
+        output: api,
+        issues: undefined,
+      })
+    })
+
+    test('rejects non-string entries in server.ssr.serializedHeaders', () => {
+      const api = {
+        version: 2,
+        name: 'getUser',
+        type: 'http',
+        inputs: {},
+        server: {
+          ssr: {
+            enabled: { formula: { type: 'value', value: true } },
+            serializedHeaders: [123],
+          },
+        },
+      }
+      expect(v.safeParse(ComponentAPISchema, api).success).toBe(false)
+    })
   })
 
   describe('RouteSchema', () => {
