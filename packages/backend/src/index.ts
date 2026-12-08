@@ -1,8 +1,8 @@
+import { getConnInfo } from '@hono/cloudflare-workers'
 import type {
   ProjectFilesWithCustomCode,
   SsrFormulaHandler,
 } from '@nordcraft/ssr'
-import { getConnInfo } from 'hono/cloudflare-workers'
 import { endTime, startTime } from 'hono/timing'
 import { getApp } from './app'
 import { loadJsFile } from './middleware/jsLoader'

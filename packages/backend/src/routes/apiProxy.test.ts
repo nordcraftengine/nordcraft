@@ -272,6 +272,74 @@ describe('API proxy', () => {
     expect(res.headers.get('Vary')).toBe(`Accept-Encoding, ${PROXY_URL_HEADER}`)
   })
 
+  it('Should handle fetch rejections including non-Error values without throwing in c.json', async () => {
+    const client = testClient(
+      new Hono().get(
+        '.toddle/omvej/components/:componentName/apis/:apiName',
+        fakeProxy,
+      ),
+    )
+    const targetUrl = new URL('https://example.com/api')
+
+    const timeoutError = new Error('Request timed out')
+    timeoutError.name = 'TimeoutError'
+    spyFetch.mockRejectedValueOnce(timeoutError)
+
+    const timeoutRes = await client['.toddle'].omvej.components[
+      ':componentName'
+    ].apis[':apiName'].$get(
+      {
+        param: {
+          componentName: 'MyComponent',
+          apiName: 'MyApi',
+        },
+      },
+      {
+        headers: {
+          [PROXY_URL_HEADER]: targetUrl.href,
+        },
+      },
+    )
+
+    spyFetch.mockRejectedValueOnce('network failure')
+
+    const nonErrorRes = await client['.toddle'].omvej.components[
+      ':componentName'
+    ].apis[':apiName'].$get(
+      {
+        param: {
+          componentName: 'MyComponent',
+          apiName: 'MyApi',
+        },
+      },
+      {
+        headers: {
+          [PROXY_URL_HEADER]: targetUrl.href,
+        },
+      },
+    )
+
+    expect({
+      timeout: {
+        status: timeoutRes.status,
+        body: await timeoutRes.json(),
+      },
+      nonError: {
+        status: nonErrorRes.status,
+        body: await nonErrorRes.json(),
+      },
+    }).toEqual({
+      timeout: {
+        status: 504,
+        body: 'Request timed out',
+      },
+      nonError: {
+        status: 500,
+        body: 'network failure',
+      },
+    })
+  })
+
   describe('normalizeIP', () => {
     it('should remove ::ffff: prefix from IPv4-mapped IPv6 addresses', () => {
       expect(normalizeIP('::ffff:127.0.0.1')).toBe('127.0.0.1')

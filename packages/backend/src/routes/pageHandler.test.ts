@@ -1,3 +1,4 @@
+import { getConnInfo } from '@hono/bun'
 import type { FormulaHandlerV2 } from '@nordcraft/core'
 import type {
   ProjectFiles,
@@ -6,7 +7,6 @@ import type {
 } from '@nordcraft/ssr'
 import { generateComponentFile, splitRoutes } from '@nordcraft/ssr'
 import { describe, expect, test } from 'bun:test'
-import { getConnInfo } from 'hono/bun'
 import fs from 'node:fs'
 import path from 'node:path'
 import { getApp } from '../app'

@@ -131,12 +131,13 @@ export const proxyRequestHandler =
         startTime(c, timingKey)
         response = await fetch(request)
         endTime(c, timingKey)
-      } catch (e: any) {
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : String(e)
         // eslint-disable-next-line no-console
-        console.error('API request error', e.message)
+        console.error('API request error', message)
         const status =
           e instanceof Error && e.name === 'TimeoutError' ? 504 : 500
-        response = c.json(e.message, { status })
+        response = c.json(message, { status })
       }
 
       // Pass the stream into a new response so we can write the headers
