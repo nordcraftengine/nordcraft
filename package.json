@@ -24,7 +24,7 @@
     "happy-dom": "21.0.4",
     "playwright": "1.65.2",
     "prettier-plugin-organize-imports": "4.3.0",
-    "prettier": "3.10.1"
+    "prettier": "3.10.2"
   },
   "scripts": {
     "analyze:runtime": "bun run --cwd packages/runtime analyze",
