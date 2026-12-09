@@ -155,7 +155,7 @@ describe('getNodesInMarqueeRect', () => {
     expect(ids).toEqual([])
   })
 
-  test('falls back to element at center via elementsFromPoint when 0 elements are encapsulated and fallbackToCenter is true', () => {
+  test('falls back to element at initial press point via elementsFromPoint when 0 elements are encapsulated and fallbackPoint is provided', () => {
     const card1 = document.querySelector('[data-id="0.0.0"]')!
     const card1Text = document.querySelector('[data-id="0.0.0.0"]')!
     const originalElementsFromPoint = document.elementsFromPoint
@@ -166,14 +166,14 @@ describe('getNodesInMarqueeRect', () => {
     }
 
     try {
-      // Small accidental marquee inside card1 (not encapsulating card1)
+      // Small accidental marquee dragged up-left from (40, 40) to (30, 30) inside card1
       const ids = getNodesInMarqueeRect({
         component,
         rect: { left: 30, top: 30, width: 10, height: 10 },
-        fallbackToCenter: true,
+        fallbackPoint: { x: 40, y: 40 },
       })
 
-      expect(queriedPoints).toEqual([[35, 35]])
+      expect(queriedPoints).toEqual([[40, 40]])
       expect(ids).toEqual(['0.0.0'])
     } finally {
       document.elementsFromPoint = originalElementsFromPoint

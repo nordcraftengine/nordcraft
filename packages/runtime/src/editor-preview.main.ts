@@ -62,7 +62,11 @@ import {
 import { env, registerActions, registerFormulas } from './editor/global'
 import { introspectApiRequest } from './editor/graphql'
 import { insertHeadTags } from './editor/head'
-import { cancelHoverInsert, dragInsertMove } from './editor/helpers'
+import {
+  cancelHoverInsert,
+  dragInsertMove,
+  isMultiDrag,
+} from './editor/helpers'
 import {
   handleInsertEnded,
   handleInsertMouseMove,
@@ -111,6 +115,7 @@ import type {
   DragInsertState,
   EditorMode,
   NordcraftPreviewEvent,
+  Point,
   PointerState,
   SelectionState,
 } from './editor/types'
@@ -229,6 +234,7 @@ export const createRoot = (
   let altKey = false
   let metaKey = false
   let shiftKey = false
+  let lastMouseDownPoint: Point | null = null
   let clearPreviewStyleTimeout: ReturnType<typeof setTimeout> | undefined
   let isLiveGapPreview = false
   let pendingPreviewStyle: {
@@ -260,10 +266,16 @@ export const createRoot = (
   }
   setupDataSignalSubscribers()
 
-  const getSelectedDOMNodes = () =>
-    selectedNodeIds
-      .map((id) => getDOMNodeFromNodeId(id))
-      .filter((el): el is Element => el !== null)
+  const getSelectedDOMNodes = () => {
+    const nodes: Element[] = []
+    for (const id of selectedNodeIds) {
+      const el = getDOMNodeFromNodeId(id)
+      if (el) {
+        nodes.push(el)
+      }
+    }
+    return nodes
+  }
 
   const handleApplyPreviewState = (
     overrides?: PreviewStateOverrides | null,
@@ -567,6 +579,7 @@ export const createRoot = (
         }
         case 'mousedown': {
           const { x, y } = message.data
+          lastMouseDownPoint = { x, y }
           const node = getDOMNodeFromNodeId(
             getSingleSelectedNodeId(selectedNodeIds),
           )
@@ -833,16 +846,14 @@ export const createRoot = (
               if (state && !state.destroying) {
                 state.insertAreas = undefined
                 if (state.mode === 'insert') {
-                  const exclude =
-                    state.multiDragElements &&
-                    state.multiDragElements.length > 1
-                      ? state.multiDragElements
-                      : state.action === 'insert' ||
-                          metaKey ||
-                          state.isSoleChildDrag ||
-                          Boolean(state.copy)
-                        ? [state.element]
-                        : [state.element, state.initialContainer]
+                  const exclude = isMultiDrag(state)
+                    ? state.multiDragElements
+                    : state.action === 'insert' ||
+                        metaKey ||
+                        state.isSoleChildDrag ||
+                        Boolean(state.copy)
+                      ? [state.element]
+                      : [state.element, state.initialContainer]
                   dragInsertMove(state.action, state, exclude)
                 }
               }
@@ -1006,7 +1017,13 @@ export const createRoot = (
           const matchedNodeIds = getNodesInMarqueeRect({
             rect: message.data.rect,
             component,
-            fallbackToCenter: Boolean(message.data.final),
+            fallbackPoint: message.data.final
+              ? (message.data.origin ??
+                lastMouseDownPoint ?? {
+                  x: message.data.rect.left,
+                  y: message.data.rect.top,
+                })
+              : undefined,
             intersect: Boolean(message.data.intersect || metaKey),
           })
           postMessageToEditor({

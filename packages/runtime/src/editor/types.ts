@@ -10,6 +10,7 @@ import type {
   TestScenario,
   Theme,
 } from '@nordcraft/core'
+import type { MarqueeRect } from './marquee'
 import type { getRectData } from './overlay'
 import type {
   GetSnapTargetsMessage,
@@ -187,7 +188,8 @@ export type NordcraftPreviewEvent =
   | { type: 'canvas_style'; css: string; bodyCss?: string }
   | {
       type: 'marquee_select'
-      rect: { left: number; top: number; width: number; height: number }
+      rect: MarqueeRect
+      origin?: Point
       intersect?: boolean
       final?: boolean
     }

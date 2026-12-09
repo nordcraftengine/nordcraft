@@ -11,6 +11,7 @@ import {
   dragInsertStarted,
   dropStylePropsOf,
   getPrimaryChildElements,
+  isMultiDrag,
   isPrimaryNodeElement,
   measureReorderPermutations,
   nodeIndexFromId,
@@ -28,6 +29,31 @@ import { setDropHighlight, setHighlightBlink } from './dropHighlight'
 export const HOVER_STILL_MS = 1000
 export const HOVER_BLINK_MS = 600
 export const HOVER_BLINK_TICK_MS = 150
+
+/**
+ * Style non-primary elements during a multi-node drag:
+ * - On move (`asCopy = false`), hide them (`display: none`) so their layout space
+ *   collapses while the group is being relocated.
+ * - On copy (`asCopy = true`), keep them in place at `opacity: 0.5` as ghosts
+ *   showing where the originals remain while the copies are dragged.
+ */
+const styleSecondaryMultiDragElements = (
+  elements: readonly HTMLElement[],
+  primaryElement: HTMLElement,
+  asCopy: boolean,
+) => {
+  for (const el of elements) {
+    if (el !== primaryElement) {
+      if (asCopy) {
+        el.style.removeProperty('display')
+        el.style.setProperty('opacity', '0.5')
+      } else {
+        el.style.removeProperty('opacity')
+        el.style.setProperty('display', 'none')
+      }
+    }
+  }
+}
 
 export const handleDragStarted = (
   messageData: { x: number; y: number },
@@ -49,8 +75,8 @@ export const handleDragStarted = (
     return null
   }
 
-  const isMultiDrag = ids.length > 1
-  const multiDragElements = isMultiDrag
+  const hasMultipleIds = ids.length > 1
+  const multiDragElements = hasMultipleIds
     ? ids
         .map((id) => getDOMNodeFromNodeId(id))
         .filter((el): el is HTMLElement => el instanceof HTMLElement)
@@ -72,19 +98,11 @@ export const handleDragStarted = (
     asCopy: altKey,
   })
 
-  if (isMultiDrag && multiDragElements && multiDragElements.length > 1) {
+  if (hasMultipleIds && multiDragElements && multiDragElements.length > 1) {
     dragState.mode = 'insert'
     dragState.multiDragNodeIds = [...ids]
     dragState.multiDragElements = multiDragElements
-    for (const el of multiDragElements) {
-      if (el !== draggedElement) {
-        if (altKey) {
-          el.style.setProperty('opacity', '0.5')
-        } else {
-          el.style.setProperty('display', 'none')
-        }
-      }
-    }
+    styleSecondaryMultiDragElements(multiDragElements, draggedElement, altKey)
   }
 
   if (altKey) {
@@ -105,10 +123,6 @@ export const handleDragMouseMove = (
   dragState.lastCursorPosition = { x, y }
   dragState.metaKey = metaKey
 
-  const isMultiDrag =
-    Boolean(dragState.multiDragElements) &&
-    (dragState.multiDragElements?.length ?? 0) > 1
-
   const containerRect = dragState.initialContainer.getBoundingClientRect()
   const tolerance = dragState.trueOrigin ? 16 : 0
   const draggingInsideContainer = rectHasPoint(
@@ -122,8 +136,8 @@ export const handleDragMouseMove = (
     dragState.offset.y -= (y - (rect.top + rect.height / 2)) * 0.1
   }
   // Multi-node drag always uses insert mode (never reorder) and excludes all selected elements and their subtrees.
-  if (isMultiDrag) {
-    dragInsertMove('drag', dragState, dragState.multiDragElements!)
+  if (isMultiDrag(dragState)) {
+    dragInsertMove('drag', dragState, dragState.multiDragElements)
   } else if (
     draggingInsideContainer &&
     !metaKey &&
@@ -205,18 +219,12 @@ export const handleDragAltToggle = async (
     }
   }
 
-  if (dragState.multiDragElements) {
-    for (const el of dragState.multiDragElements) {
-      if (el !== dragState.element) {
-        if (asCopy) {
-          el.style.removeProperty('display')
-          el.style.setProperty('opacity', '0.5')
-        } else {
-          el.style.removeProperty('opacity')
-          el.style.setProperty('display', 'none')
-        }
-      }
-    }
+  if (isMultiDrag(dragState)) {
+    styleSecondaryMultiDragElements(
+      dragState.multiDragElements,
+      dragState.element,
+      asCopy,
+    )
   }
 
   centerGhostOnCursor(dragState)
@@ -230,14 +238,11 @@ export const handleDragAltToggle = async (
 
   // Invalidate and recalculate drop areas to account for layout shifts and eligibility
   dragState.insertAreas = undefined
-  const exclude =
-    dragState.multiDragElements && dragState.multiDragElements.length > 1
-      ? dragState.multiDragElements
-      : dragState.metaKey ||
-          dragState.isSoleChildDrag ||
-          Boolean(dragState.copy)
-        ? [dragState.element]
-        : [dragState.element, dragState.initialContainer]
+  const exclude = isMultiDrag(dragState)
+    ? dragState.multiDragElements
+    : dragState.metaKey || dragState.isSoleChildDrag || Boolean(dragState.copy)
+      ? [dragState.element]
+      : [dragState.element, dragState.initialContainer]
 
   if (dragState.mode === 'insert') {
     dragInsertMove('drag', dragState, exclude)

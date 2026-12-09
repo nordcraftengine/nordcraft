@@ -6,6 +6,7 @@ import {
   DATA_NODE_TYPE_TEXT,
 } from './const'
 import { getNodeId, stripNodeIdRepeatIndices } from './dom'
+import type { Point } from './types'
 
 export interface MarqueeRect {
   left: number
@@ -14,16 +15,17 @@ export interface MarqueeRect {
   height: number
 }
 
-const rectsIntersect = (
-  a: { left: number; top: number; right: number; bottom: number },
-  b: { left: number; top: number; right: number; bottom: number },
-) =>
+interface Rect {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+const rectsIntersect = (a: Rect, b: Rect) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 
-const rectEncloses = (
-  outer: { left: number; top: number; right: number; bottom: number },
-  inner: { left: number; top: number; right: number; bottom: number },
-) =>
+const rectEncloses = (outer: Rect, inner: Rect) =>
   outer.left <= inner.left &&
   outer.right >= inner.right &&
   outer.top <= inner.top &&
@@ -34,20 +36,15 @@ const isAncestorPath = (ancestor: string, descendant: string) =>
 
 /**
  * Fallback for when a marquee drag finishes without enclosing any element.
- * Picks the topmost selectable element at the center of the marquee rect,
- * since a tiny drag can easily be intended as a click and selecting the
- * element under the center is a natural fallback.
+ * Picks the topmost selectable element at the initial press point, since a
+ * small drag can easily be intended as a click and selecting the element
+ * where the mouse was originally pressed is a natural fallback.
  */
-const findNodeAtMarqueeCenter = (
-  rect: MarqueeRect,
-  component: Component,
-): string | null => {
+const findNodeAtPoint = (point: Point, component: Component): string | null => {
   if (typeof document.elementsFromPoint !== 'function') {
     return null
   }
-  const centerX = rect.left + rect.width / 2
-  const centerY = rect.top + rect.height / 2
-  const elementsAtCenter = document.elementsFromPoint(centerX, centerY)
+  const elementsAtPoint = document.elementsFromPoint(point.x, point.y)
   const isSelectable = (el: Element) => {
     const id = stripNodeIdRepeatIndices(el.getAttribute(DATA_ATTR_ID))
     if (!id || el.hasAttribute(DATA_ATTR_COMPONENT)) {
@@ -56,12 +53,12 @@ const findNodeAtMarqueeCenter = (
     const nodeId = getNodeId(component, id.split('.').slice(1))
     return Boolean(nodeId && component.nodes?.[nodeId])
   }
-  const hit = elementsAtCenter.find((el, idx) => {
+  const hit = elementsAtPoint.find((el, idx) => {
     if (!isSelectable(el)) {
       return false
     }
     if (el.getAttribute(DATA_ATTR_NODE_TYPE) === DATA_NODE_TYPE_TEXT) {
-      const hasParent = elementsAtCenter
+      const hasParent = elementsAtPoint
         .slice(idx + 1)
         .some((parent) => parent.contains(el) && isSelectable(parent))
       return !hasParent
@@ -74,20 +71,15 @@ const findNodeAtMarqueeCenter = (
 export function getNodesInMarqueeRect(options: {
   rect: MarqueeRect
   component: Component | null
-  fallbackToCenter?: boolean
+  fallbackPoint?: Point
   intersect?: boolean
 }): string[] {
-  const {
-    rect,
-    component,
-    fallbackToCenter = false,
-    intersect = false,
-  } = options
+  const { rect, component, fallbackPoint, intersect = false } = options
   if (!component || rect.width <= 0 || rect.height <= 0) {
     return []
   }
 
-  const marquee = {
+  const marquee: Rect = {
     left: rect.left,
     top: rect.top,
     right: rect.left + rect.width,
@@ -164,10 +156,10 @@ export function getNodesInMarqueeRect(options: {
   ).map((c) => c.id)
 
   if (matched.length === 0) {
-    if (!fallbackToCenter) {
+    if (!fallbackPoint) {
       return []
     }
-    const hitId = findNodeAtMarqueeCenter(rect, component)
+    const hitId = findNodeAtPoint(fallbackPoint, component)
     return hitId ? [hitId] : []
   }
 

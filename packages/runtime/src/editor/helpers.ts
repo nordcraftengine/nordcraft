@@ -338,6 +338,17 @@ export function dragInsertStarted({
   return dragInsertState
 }
 
+export function isMultiDrag(
+  dragState: DragInsertState,
+): dragState is DragInsertState & {
+  multiDragElements: [HTMLElement, HTMLElement, ...HTMLElement[]]
+} {
+  return (
+    Array.isArray(dragState.multiDragElements) &&
+    dragState.multiDragElements.length > 1
+  )
+}
+
 export async function dragInsertEnded(
   dragInsertState: DragInsertState,
   canceled: boolean,
@@ -415,19 +426,15 @@ export async function dragInsertEnded(
             ? placeholderChildren[0]
             : (targetSiblings.at(selectedInsertArea.indexAll) ?? null)
 
-        const multiDragElements =
-          dragInsertState.multiDragElements &&
-          dragInsertState.multiDragElements.length > 1
-            ? dragInsertState.multiDragElements
-            : null
-
-        if (multiDragElements) {
+        if (isMultiDrag(dragInsertState)) {
           const isCopy = Boolean(dragInsertState.copy)
-          const elementsToInsert = multiDragElements.map((el) =>
-            isCopy && el !== dragInsertState.element
-              ? (el.cloneNode(true) as HTMLElement)
-              : el,
-          )
+          const elementsToInsert = isCopy
+            ? dragInsertState.multiDragElements.map((el) =>
+                el !== dragInsertState.element
+                  ? (el.cloneNode(true) as HTMLElement)
+                  : el,
+              )
+            : dragInsertState.multiDragElements
           const movingSet = new Set<Element>(elementsToInsert)
           let anchor: Element | null = insertBeforeNode
           while (anchor && movingSet.has(anchor)) {
