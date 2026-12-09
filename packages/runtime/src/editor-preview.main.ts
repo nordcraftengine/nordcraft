@@ -1061,6 +1061,10 @@ export const createRoot = (
   resizeObserver.observe(domNode)
   requestResizeCanvas(resizeCanvasOptions)
 
+  // Track modifier keys directly on the iframe window so Shift/Meta/Alt state
+  // stays accurate even when focus is inside the preview iframe (not just when
+  // forwarded from the parent editor), and reset them if focus or visibility is
+  // lost so modifiers never get stuck.
   window.addEventListener('keydown', (e) => {
     altKey = e.altKey
     metaKey = e.metaKey || e.ctrlKey

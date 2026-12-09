@@ -42,6 +42,40 @@ export const clearSelectedStyleVariant = (
   }
 }
 
+const buildNodeSelector = (nodeId: string, pseudoElement: string) =>
+  `[${DATA_ATTR_ID}="${nodeId}"]${pseudoElement}, [${DATA_ATTR_ID}="${nodeId}"] ~ [${DATA_ATTR_ID}^="${nodeId}("]${pseudoElement}`
+
+const buildPreviewRule = (selector: string, styles: Record<string, string>) => {
+  const declarations = Object.entries(styles)
+    .map(
+      ([key, value]) =>
+        `${key}: ${convertViewportUnitsToEmulatedViewportUnits(value)} !important;`,
+    )
+    .join('\n')
+  return `${selector} {\n    ${declarations}\n    transition: none !important;\n  }`
+}
+
+const buildPerNodePreviewCss = (
+  perNodeStyles: Record<string, Record<string, string>>,
+  pseudoElement: string,
+) =>
+  Object.entries(perNodeStyles)
+    .map(([nodeId, nodeStyles]) =>
+      buildPreviewRule(buildNodeSelector(nodeId, pseudoElement), nodeStyles),
+    )
+    .join('\n')
+
+const buildSharedPreviewCss = (
+  targetIds: readonly string[],
+  styles: Record<string, string>,
+  pseudoElement: string,
+) => {
+  const selectors = targetIds
+    .map((nodeId) => buildNodeSelector(nodeId, pseudoElement))
+    .join(', ')
+  return buildPreviewRule(selectors, styles)
+}
+
 export const applyPreviewStyle = (options: {
   data: {
     styles: Record<string, string> | null
@@ -121,21 +155,15 @@ export const applyPreviewStyle = (options: {
       styleElement.textContent = newCss
     }
   } else if (hasPerNodeStyles && perNodeStyles) {
-    const newCss = Object.entries(perNodeStyles)
-      .map(([nodeId, nodeStyles]) => {
-        const decls = Object.entries(nodeStyles)
-          .map(
-            ([key, value]) =>
-              `${key}: ${convertViewportUnitsToEmulatedViewportUnits(value)} !important;`,
-          )
-          .join('\n')
-        return `[${DATA_ATTR_ID}="${nodeId}"]${pseudoElement}, [${DATA_ATTR_ID}="${nodeId}"] ~ [${DATA_ATTR_ID}^="${nodeId}("]${pseudoElement} {\n    ${decls}\n    transition: none !important;\n  }`
-      })
-      .join('\n')
+    // Per-node preview styles (e.g. multi-select transforms/resizing where each
+    // selected node receives its own CSS declarations).
+    const newCss = buildPerNodePreviewCss(perNodeStyles, pseudoElement)
     if (styleElement.textContent !== newCss) {
       styleElement.textContent = newCss
     }
   } else if (previewStyleStyles) {
+    // Shared preview styles applied identically to all currently selected nodes
+    // and their repeat siblings.
     const targetIds =
       options.selectedNodeIds && options.selectedNodeIds.length > 0
         ? options.selectedNodeIds
@@ -147,22 +175,11 @@ export const applyPreviewStyle = (options: {
       options.syncOverlayRects()
       return
     }
-    const selectors = targetIds
-      .map(
-        (nodeId) =>
-          `[${DATA_ATTR_ID}="${nodeId}"]${pseudoElement}, [${DATA_ATTR_ID}="${nodeId}"] ~ [${DATA_ATTR_ID}^="${nodeId}("]${pseudoElement}`,
-      )
-      .join(', ')
-    const previewStyles = Object.entries(previewStyleStyles)
-      .map(
-        ([key, value]) =>
-          `${key}: ${convertViewportUnitsToEmulatedViewportUnits(value)} !important;`,
-      )
-      .join('\n')
-    const newCss = `${selectors} {
-    ${previewStyles}
-    transition: none !important;
-  }`
+    const newCss = buildSharedPreviewCss(
+      targetIds,
+      previewStyleStyles,
+      pseudoElement,
+    )
     if (styleElement.textContent !== newCss) {
       styleElement.textContent = newCss
     }

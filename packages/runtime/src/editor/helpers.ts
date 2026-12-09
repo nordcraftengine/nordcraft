@@ -368,6 +368,17 @@ export async function dragInsertEnded(
     : dragInsertState.initialNextSibling
 
   const restoreDom = () => {
+    // Restore display/opacity on secondary multi-dragged elements inside the
+    // view transition so they never flash back to their old position before moving.
+    if (dragInsertState.multiDragElements) {
+      for (const el of dragInsertState.multiDragElements) {
+        if (el !== dragInsertState.element) {
+          el.style.removeProperty('display')
+          el.style.removeProperty('opacity')
+        }
+      }
+    }
+
     if (canceled) {
       dragInsertState.copy?.remove()
       if (dragInsertState.action === 'insert') {
@@ -403,10 +414,34 @@ export async function dragInsertEnded(
           placeholderChildren.length > 0
             ? placeholderChildren[0]
             : (targetSiblings.at(selectedInsertArea.indexAll) ?? null)
-        selectedInsertArea.parent.insertBefore(
-          dragInsertState.element,
-          insertBeforeNode,
-        )
+
+        const multiDragElements =
+          dragInsertState.multiDragElements &&
+          dragInsertState.multiDragElements.length > 1
+            ? dragInsertState.multiDragElements
+            : null
+
+        if (multiDragElements) {
+          const isCopy = Boolean(dragInsertState.copy)
+          const elementsToInsert = multiDragElements.map((el) =>
+            isCopy && el !== dragInsertState.element
+              ? (el.cloneNode(true) as HTMLElement)
+              : el,
+          )
+          const movingSet = new Set<Element>(elementsToInsert)
+          let anchor: Element | null = insertBeforeNode
+          while (anchor && movingSet.has(anchor)) {
+            anchor = anchor.nextElementSibling
+          }
+          for (const el of elementsToInsert) {
+            selectedInsertArea.parent.insertBefore(el, anchor)
+          }
+        } else {
+          selectedInsertArea.parent.insertBefore(
+            dragInsertState.element,
+            insertBeforeNode,
+          )
+        }
         for (const placeholder of placeholderChildren) {
           placeholder.remove()
         }

@@ -518,14 +518,6 @@ export const handleDragEnded = async (
       }
     }
     case 'insert': {
-      if (dragState.multiDragElements) {
-        for (const el of dragState.multiDragElements) {
-          if (el !== dragState.element) {
-            el.style.removeProperty('display')
-            el.style.removeProperty('opacity')
-          }
-        }
-      }
       const selectedPermutation =
         dragState.insertAreas?.[dragState.selectedInsertAreaIndex ?? -1]
       const styleProps = dropStylePropsOf(selectedPermutation)

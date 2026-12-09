@@ -32,6 +32,45 @@ const rectEncloses = (
 const isAncestorPath = (ancestor: string, descendant: string) =>
   descendant.length > ancestor.length && descendant.startsWith(`${ancestor}.`)
 
+/**
+ * Fallback for when a marquee drag finishes without enclosing any element.
+ * Picks the topmost selectable element at the center of the marquee rect,
+ * since a tiny drag can easily be intended as a click and selecting the
+ * element under the center is a natural fallback.
+ */
+const findNodeAtMarqueeCenter = (
+  rect: MarqueeRect,
+  component: Component,
+): string | null => {
+  if (typeof document.elementsFromPoint !== 'function') {
+    return null
+  }
+  const centerX = rect.left + rect.width / 2
+  const centerY = rect.top + rect.height / 2
+  const elementsAtCenter = document.elementsFromPoint(centerX, centerY)
+  const isSelectable = (el: Element) => {
+    const id = stripNodeIdRepeatIndices(el.getAttribute(DATA_ATTR_ID))
+    if (!id || el.hasAttribute(DATA_ATTR_COMPONENT)) {
+      return false
+    }
+    const nodeId = getNodeId(component, id.split('.').slice(1))
+    return Boolean(nodeId && component.nodes?.[nodeId])
+  }
+  const hit = elementsAtCenter.find((el, idx) => {
+    if (!isSelectable(el)) {
+      return false
+    }
+    if (el.getAttribute(DATA_ATTR_NODE_TYPE) === DATA_NODE_TYPE_TEXT) {
+      const hasParent = elementsAtCenter
+        .slice(idx + 1)
+        .some((parent) => parent.contains(el) && isSelectable(parent))
+      return !hasParent
+    }
+    return true
+  })
+  return stripNodeIdRepeatIndices(hit?.getAttribute(DATA_ATTR_ID) ?? null)
+}
+
 export function getNodesInMarqueeRect(options: {
   rect: MarqueeRect
   component: Component | null
@@ -125,35 +164,10 @@ export function getNodesInMarqueeRect(options: {
   ).map((c) => c.id)
 
   if (matched.length === 0) {
-    if (!fallbackToCenter || typeof document.elementsFromPoint !== 'function') {
+    if (!fallbackToCenter) {
       return []
     }
-    const centerX = rect.left + rect.width / 2
-    const centerY = rect.top + rect.height / 2
-    const elementsAtCenter = document.elementsFromPoint(centerX, centerY)
-    const isSelectable = (el: Element) => {
-      const id = stripNodeIdRepeatIndices(el.getAttribute(DATA_ATTR_ID))
-      if (!id || el.hasAttribute(DATA_ATTR_COMPONENT)) {
-        return false
-      }
-      const nodeId = getNodeId(component, id.split('.').slice(1))
-      return Boolean(nodeId && component.nodes?.[nodeId])
-    }
-    const hit = elementsAtCenter.find((el, idx) => {
-      if (!isSelectable(el)) {
-        return false
-      }
-      if (el.getAttribute(DATA_ATTR_NODE_TYPE) === DATA_NODE_TYPE_TEXT) {
-        const hasParent = elementsAtCenter
-          .slice(idx + 1)
-          .some((parent) => parent.contains(el) && isSelectable(parent))
-        return !hasParent
-      }
-      return true
-    })
-    const hitId = stripNodeIdRepeatIndices(
-      hit?.getAttribute(DATA_ATTR_ID) ?? null,
-    )
+    const hitId = findNodeAtMarqueeCenter(rect, component)
     return hitId ? [hitId] : []
   }
 
