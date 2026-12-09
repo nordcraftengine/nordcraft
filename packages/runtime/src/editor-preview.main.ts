@@ -265,23 +265,6 @@ export const createRoot = (
       .map((id) => getDOMNodeFromNodeId(id))
       .filter((el): el is Element => el !== null)
 
-  const handleApplyPreviewStyle = (data: {
-    styles: Record<string, string> | null
-    perNodeStyles?: Record<string, Record<string, string>> | null
-    theme?: {
-      key: string
-      value: Theme
-    }
-  }) => {
-    applyPreviewStyle({
-      data,
-      selectedNodeIds,
-      component,
-      styleVariantSelection,
-      syncOverlayRects: requestSyncOverlayRects,
-    })
-  }
-
   const handleApplyPreviewState = (
     overrides?: PreviewStateOverrides | null,
   ) => {
@@ -786,11 +769,7 @@ export const createRoot = (
           }
           // A new drag supersedes any pending hover-to-insert restart.
           cancelHoverInsert(dragState)
-          dragState = handleDragStarted(
-            message.data,
-            selectedNodeIds,
-            altKey,
-          )
+          dragState = handleDragStarted(message.data, selectedNodeIds, altKey)
           break
         }
         case 'drag-ended':
@@ -855,7 +834,8 @@ export const createRoot = (
                 state.insertAreas = undefined
                 if (state.mode === 'insert') {
                   const exclude =
-                    state.multiDragElements && state.multiDragElements.length > 1
+                    state.multiDragElements &&
+                    state.multiDragElements.length > 1
                       ? state.multiDragElements
                       : state.action === 'insert' ||
                           metaKey ||
@@ -920,7 +900,8 @@ export const createRoot = (
             theme,
           } = previewData
           const hasPerNode =
-            Boolean(perNodeStyles) && Object.keys(perNodeStyles ?? {}).length > 0
+            Boolean(perNodeStyles) &&
+            Object.keys(perNodeStyles ?? {}).length > 0
           const isEmpty =
             !hasPerNode &&
             (!previewStyleStyles ||
@@ -937,7 +918,13 @@ export const createRoot = (
             // between the preview style clearing and the component updating.
             clearPreviewStyleTimeout = setTimeout(() => {
               clearPreviewStyleTimeout = undefined
-              handleApplyPreviewStyle(previewData)
+              applyPreviewStyle({
+                data: previewData,
+                selectedNodeIds,
+                component,
+                styleVariantSelection,
+                syncOverlayRects: requestSyncOverlayRects,
+              })
             }, 100)
             break
           }
@@ -949,15 +936,15 @@ export const createRoot = (
           const hasGapKey = (styles?: Record<string, string> | null) =>
             Boolean(
               styles &&
-                ('gap' in styles ||
-                  'row-gap' in styles ||
-                  'column-gap' in styles),
+              ('gap' in styles ||
+                'row-gap' in styles ||
+                'column-gap' in styles),
             )
           isLiveGapPreview =
             hasGapKey(previewStyleStyles) ||
             Boolean(
               perNodeStyles &&
-                Object.values(perNodeStyles).some((s) => hasGapKey(s)),
+              Object.values(perNodeStyles).some((s) => hasGapKey(s)),
             )
           // Coalesce same-tick bursts via microtask so the element and its
           // selectionRect update in the EXACT same animation frame (0-frame lag).

@@ -13,6 +13,7 @@ import {
   stripNodeIdRepeatIndices,
 } from './dom'
 import { postMessageToEditor } from './postMessageToEditor'
+import { getSingleSelectedNodeId } from './selection'
 import type { EditorMode } from './types'
 
 export const getElementsFromPoint = (x: number, y: number): Element[] => {
@@ -62,8 +63,7 @@ export const handleCanvasPointerEvent = (options: {
 
   const resolvedSelectedNodeIds =
     selectedNodeIds ?? (selectedNodeId ? [selectedNodeId] : [])
-  const singleSelectedNodeId =
-    resolvedSelectedNodeIds.length === 1 ? resolvedSelectedNodeIds[0] : null
+  const singleSelectedNodeId = getSingleSelectedNodeId(resolvedSelectedNodeIds)
 
   const { x, y, type } = event
   const isMeta = Boolean(event.metaKey ?? metaKey)

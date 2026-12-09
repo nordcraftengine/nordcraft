@@ -31,14 +31,10 @@ export const HOVER_BLINK_TICK_MS = 150
 
 export const handleDragStarted = (
   messageData: { x: number; y: number },
-  selectedNodeIdOrIds: string | readonly string[] | null,
+  selectedNodeIds: readonly string[],
   altKey: boolean,
 ): DragInsertState | null => {
-  const ids = Array.isArray(selectedNodeIdOrIds)
-    ? selectedNodeIdOrIds.filter((id) => id && id !== '0')
-    : selectedNodeIdOrIds && selectedNodeIdOrIds !== '0'
-      ? [selectedNodeIdOrIds]
-      : []
+  const ids = selectedNodeIds.filter((id) => id && id !== '0')
 
   if (ids.length === 0) {
     return null
@@ -128,7 +124,11 @@ export const handleDragMouseMove = (
   // Multi-node drag always uses insert mode (never reorder) and excludes all selected elements and their subtrees.
   if (isMultiDrag) {
     dragInsertMove('drag', dragState, dragState.multiDragElements!)
-  } else if (draggingInsideContainer && !metaKey && !dragState.isSoleChildDrag) {
+  } else if (
+    draggingInsideContainer &&
+    !metaKey &&
+    !dragState.isSoleChildDrag
+  ) {
     // Back to reordering: any hovered insert target is gone.
     cancelHoverInsert(dragState)
     void dragReorder(dragState)

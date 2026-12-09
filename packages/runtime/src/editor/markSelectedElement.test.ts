@@ -146,9 +146,7 @@ describe('markSelectedElements', () => {
     markSelectedElements([node1, node2])
     markSelectedElements([])
 
-    expect(
-      Array.from(document.querySelectorAll(SELECTOR_SELECTED)),
-    ).toEqual([])
+    expect(Array.from(document.querySelectorAll(SELECTOR_SELECTED))).toEqual([])
     expect(
       Array.from(document.querySelectorAll(SELECTOR_REPEAT_SELECTED)),
     ).toEqual([])

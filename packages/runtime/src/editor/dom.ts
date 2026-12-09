@@ -137,22 +137,16 @@ export const lookupNodeAndAncestors = (
  */
 export const getCurrentComponent = (
   component: Component | null,
-  selectedNodeIds: string | readonly string[] | null,
+  selectedNodeIds: readonly string[],
   mode: EditorMode,
 ) => {
   if (!component) {
     return null
   }
 
-  const ids = Array.isArray(selectedNodeIds)
-    ? selectedNodeIds
-    : selectedNodeIds
-      ? [selectedNodeIds]
-      : []
-
   const cloned = structuredClone(component)
   if (mode === 'design') {
-    for (const selectedNodeId of ids) {
+    for (const selectedNodeId of selectedNodeIds) {
       const nodeLookup = lookupNodeAndAncestors(cloned, selectedNodeId)
       if (nodeLookup && isNodeOrAncestorConditional(nodeLookup)) {
         // Show the selected node and all its ancestors by
@@ -171,19 +165,15 @@ export const getCurrentComponent = (
 }
 
 export const updateConditionalElements = (options: {
-  selectedNodeId?: string | null
-  selectedNodeIds?: readonly string[]
+  selectedNodeIds: readonly string[]
   component: Component | null
   mode: EditorMode
   showSignal: Signal<{ displayedNodes: string[]; testMode: boolean }>
 }) => {
-  const { selectedNodeId, selectedNodeIds, component, mode, showSignal } =
-    options
-  const ids =
-    selectedNodeIds ?? (selectedNodeId ? [selectedNodeId] : [])
+  const { selectedNodeIds, component, mode, showSignal } = options
   const displayedNodesSet = new Set<string>()
   if (component) {
-    for (const id of ids) {
+    for (const id of selectedNodeIds) {
       const nodeLookup = lookupNodeAndAncestors(component, id)
       if (nodeLookup && isNodeOrAncestorConditional(nodeLookup)) {
         displayedNodesSet.add(id)
@@ -239,8 +229,7 @@ export function markHighlightedTextNode(options: {
   const strippedNodeId = stripNodeIdRepeatIndices(
     node.getAttribute(DATA_ATTR_ID),
   )
-  const ids =
-    selectedNodeIds ?? (selectedNodeId ? [selectedNodeId] : [])
+  const ids = selectedNodeIds ?? (selectedNodeId ? [selectedNodeId] : [])
   const isSelected =
     node.hasAttribute(DATA_ATTR_SELECTED) ||
     node.hasAttribute(DATA_ATTR_REPEAT_SELECTED) ||

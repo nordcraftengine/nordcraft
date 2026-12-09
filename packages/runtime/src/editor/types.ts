@@ -98,7 +98,6 @@ export type NordcraftPreviewEvent =
       type: 'click' | 'mousemove' | 'mousedown' | 'dblclick'
       metaKey: boolean
       shiftKey?: boolean
-      ctrlKey?: boolean
       x: number
       y: number
       buttons: number

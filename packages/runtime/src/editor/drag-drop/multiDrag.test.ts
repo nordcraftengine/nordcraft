@@ -25,7 +25,7 @@ const rect = (r: {
 const stub = (sel: string, r: ReturnType<typeof rect>) => {
   const el = document.querySelector(sel)
   if (el) {
-    el.getBoundingClientRect = () => r as unknown as DOMRect
+    el.getBoundingClientRect = () => r as DOMRect
   }
 }
 
@@ -50,8 +50,14 @@ describe('multi-node drag and drop (insert-only)', () => {
     stub('[data-id="0"]', rect({ left: 0, top: 0, width: 400, height: 400 }))
     stub('[data-id="0.0"]', rect({ left: 10, top: 10, width: 100, height: 40 }))
     stub('[data-id="0.1"]', rect({ left: 10, top: 60, width: 100, height: 40 }))
-    stub('[data-id="0.2"]', rect({ left: 10, top: 120, width: 200, height: 120 }))
-    stub('[data-id="0.2.0"]', rect({ left: 20, top: 140, width: 100, height: 40 }))
+    stub(
+      '[data-id="0.2"]',
+      rect({ left: 10, top: 120, width: 200, height: 120 }),
+    )
+    stub(
+      '[data-id="0.2.0"]',
+      rect({ left: 20, top: 140, width: 100, height: 40 }),
+    )
 
     const posted: EditorPostMessageType[] = []
     const prevParent = window.parent
@@ -146,7 +152,11 @@ describe('multi-node drag and drop (insert-only)', () => {
           .display,
       ).toBe('none')
 
-      const nextState = await handleDragEnded({ canceled: true }, dragState!, null)
+      const nextState = await handleDragEnded(
+        { canceled: true },
+        dragState!,
+        null,
+      )
       expect(nextState).toBeNull()
       expect(
         (document.querySelector('[data-id="0.0"]') as HTMLElement).style

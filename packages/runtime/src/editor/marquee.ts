@@ -17,7 +17,8 @@ export interface MarqueeRect {
 const rectsIntersect = (
   a: { left: number; top: number; right: number; bottom: number },
   b: { left: number; top: number; right: number; bottom: number },
-) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+) =>
+  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 
 const rectEncloses = (
   outer: { left: number; top: number; right: number; bottom: number },
@@ -117,15 +118,11 @@ export function getNodesInMarqueeRect(options: {
     })
   }
 
-  const nonEnclosing = intersect
-    ? candidates.filter((c) => !c.enclosesMarquee || !c.hasChildren)
-    : candidates
-  const matched =
-    nonEnclosing.length > 0
-      ? nonEnclosing.map((c) => c.id)
-      : intersect
-        ? []
-        : candidates.map((c) => c.id)
+  const matched = (
+    intersect
+      ? candidates.filter((c) => !c.enclosesMarquee || !c.hasChildren)
+      : candidates
+  ).map((c) => c.id)
 
   if (matched.length === 0) {
     if (!fallbackToCenter || typeof document.elementsFromPoint !== 'function') {
@@ -154,7 +151,9 @@ export function getNodesInMarqueeRect(options: {
       }
       return true
     })
-    const hitId = stripNodeIdRepeatIndices(hit?.getAttribute(DATA_ATTR_ID) ?? null)
+    const hitId = stripNodeIdRepeatIndices(
+      hit?.getAttribute(DATA_ATTR_ID) ?? null,
+    )
     return hitId ? [hitId] : []
   }
 
