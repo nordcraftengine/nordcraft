@@ -1,8 +1,15 @@
-import type { Component, ComponentData } from '@nordcraft/core'
+import type {
+  Component,
+  ComponentData,
+  Nullable,
+  TestScenario,
+} from '@nordcraft/core'
 import { valueFormula } from '@nordcraft/core'
 import { beforeEach, describe, expect, mock, test } from 'bun:test'
 import '../happydom'
+import type { Signal } from '../signal/signal'
 import { signal } from '../signal/signal'
+import type { Location } from '../types'
 import { EMPTY_COMPONENT_DATA } from './componentData'
 import { env } from './global'
 import { applyPreviewState, applyTemporaryPreviewState } from './previewState'
@@ -299,6 +306,46 @@ describe('applyPreviewState', () => {
 })
 
 describe('applyTemporaryPreviewState', () => {
+  const liveLocation: Location = {
+    route: undefined,
+    path: '/',
+    params: {},
+    query: {},
+  }
+
+  beforeEach(() => {
+    window.toddle = {
+      ...window.toddle,
+      locationSignal: signal<Location>(liveLocation),
+    }
+  })
+
+  // Mirrors `handleApplyPreviewState` in editor-preview.main.ts, which tracks
+  // the active overrides alongside applying them.
+  const createPreviewState = (options: {
+    component: Component
+    dataSignal: Signal<ComponentData>
+    initialOverrides: Nullable<TestScenario>
+  }) => {
+    let overrides = options.initialOverrides
+    return {
+      getOverrides: () => overrides,
+      setOverrides: (next: Nullable<TestScenario>) => {
+        overrides = next
+      },
+      apply: (next: Nullable<TestScenario>) => {
+        overrides = next
+        applyPreviewState({
+          overrides: next,
+          component: options.component,
+          dataSignal: options.dataSignal,
+          ctx: null,
+          env,
+        })
+      },
+    }
+  }
+
   test('restores live API responses after capturing with temporary API mocks', () => {
     const component: Component = {
       name: 'UserList',
@@ -319,16 +366,11 @@ describe('applyTemporaryPreviewState', () => {
       },
     })
 
-    const apply = (
-      overrides: Parameters<typeof applyPreviewState>[0]['overrides'],
-    ) =>
-      applyPreviewState({
-        overrides,
-        component,
-        dataSignal,
-        ctx: null,
-        env,
-      })
+    const previewState = createPreviewState({
+      component,
+      dataSignal,
+      initialOverrides: null,
+    })
 
     const restore = applyTemporaryPreviewState({
       overrides: {
@@ -341,9 +383,8 @@ describe('applyTemporaryPreviewState', () => {
           },
         },
       },
-      previousOverrides: null,
-      apply,
       dataSignal,
+      ...previewState,
     })
 
     const duringCapture = {
@@ -413,24 +454,18 @@ describe('applyTemporaryPreviewState', () => {
       },
     })
 
-    const apply = (
-      overrides: Parameters<typeof applyPreviewState>[0]['overrides'],
-    ) =>
-      applyPreviewState({
-        overrides,
-        component,
-        dataSignal,
-        ctx: null,
-        env,
-      })
+    const previewState = createPreviewState({
+      component,
+      dataSignal,
+      initialOverrides: previousOverrides,
+    })
 
     const restore = applyTemporaryPreviewState({
       overrides: {
         attributes: { compact: true },
       },
-      previousOverrides,
-      apply,
       dataSignal,
+      ...previewState,
     })
 
     const duringCapture = {
@@ -460,6 +495,262 @@ describe('applyTemporaryPreviewState', () => {
           },
         },
       },
+    })
+  })
+
+  test('restores live variable values instead of resetting them to their initial values', () => {
+    const component: Component = {
+      name: 'Counter',
+      attributes: { title: { name: 'title', testValue: 'Default Title' } },
+      variables: {
+        count: {
+          initialValue: valueFormula(0),
+        },
+      },
+      nodes: {},
+    }
+
+    const liveData: ComponentData = {
+      ...EMPTY_COMPONENT_DATA,
+      Attributes: { title: 'Live Title' },
+      Variables: { count: 5 },
+      Apis: {
+        getItems: {
+          isLoading: false,
+          data: ['live item'],
+          error: null,
+        },
+      },
+    }
+    const dataSignal = signal<ComponentData>(liveData)
+
+    const previewState = createPreviewState({
+      component,
+      dataSignal,
+      initialOverrides: null,
+    })
+
+    const restore = applyTemporaryPreviewState({
+      overrides: {
+        attributes: { title: 'Scenario Title' },
+        apis: {
+          getItems: {
+            isLoading: true,
+            data: null,
+            error: null,
+          },
+        },
+      },
+      dataSignal,
+      ...previewState,
+    })
+
+    const duringCapture = dataSignal.get()
+
+    restore()
+
+    expect({
+      duringCapture,
+      afterRestore: dataSignal.get(),
+      overridesAfterRestore: previewState.getOverrides(),
+    }).toEqual({
+      duringCapture: {
+        ...EMPTY_COMPONENT_DATA,
+        Attributes: { title: 'Scenario Title' },
+        Variables: { count: 0 },
+        Apis: {
+          getItems: {
+            isLoading: true,
+            data: null,
+            error: null,
+          },
+        },
+      },
+      afterRestore: {
+        ...EMPTY_COMPONENT_DATA,
+        Attributes: { title: 'Live Title' },
+        Variables: { count: 5 },
+        Apis: {
+          getItems: {
+            isLoading: false,
+            data: ['live item'],
+            error: null,
+          },
+        },
+      },
+      overridesAfterRestore: null,
+    })
+  })
+
+  test('applies scenario path and query to a page during capture and restores the live location afterward', () => {
+    const pageComponent: Component = {
+      name: 'UserPage',
+      route: {
+        path: [
+          { name: 'users', type: 'static' },
+          { name: 'id', type: 'param', testValue: '1' },
+        ],
+        query: {
+          tab: { name: 'tab', testValue: 'overview' },
+        },
+      },
+      variables: {
+        isLoaded: {
+          initialValue: valueFormula(false),
+        },
+      },
+      nodes: {},
+    }
+
+    const pageLocation: Location = {
+      route: pageComponent.route,
+      path: '/users/7',
+      params: { id: '7' },
+      query: { tab: 'activity' },
+    }
+    window.toddle.locationSignal.set(pageLocation)
+
+    const liveData: ComponentData = {
+      ...EMPTY_COMPONENT_DATA,
+      Location: {
+        page: '/',
+        hash: '',
+        path: '/users/7',
+        params: { id: '7' },
+        query: { tab: 'activity' },
+      },
+      'URL parameters': { tab: 'activity', id: '7' },
+      Attributes: { tab: 'activity', id: '7' },
+      Variables: { isLoaded: true },
+    }
+    const dataSignal = signal<ComponentData>(liveData)
+
+    const previewState = createPreviewState({
+      component: pageComponent,
+      dataSignal,
+      initialOverrides: null,
+    })
+
+    const restore = applyTemporaryPreviewState({
+      overrides: {
+        path: { id: '42' },
+        query: { tab: 'settings' },
+      },
+      dataSignal,
+      ...previewState,
+    })
+
+    const duringCapture = {
+      location: window.toddle.locationSignal.get(),
+      data: dataSignal.get(),
+    }
+
+    restore()
+
+    const afterRestore = {
+      location: window.toddle.locationSignal.get(),
+      data: dataSignal.get(),
+    }
+
+    expect({ duringCapture, afterRestore }).toEqual({
+      duringCapture: {
+        location: {
+          route: pageComponent.route,
+          path: '/users/7',
+          params: { id: '42' },
+          query: { tab: 'settings' },
+        },
+        data: {
+          ...EMPTY_COMPONENT_DATA,
+          Location: {
+            page: '/',
+            hash: '',
+            path: '/users/7',
+            params: { id: '42' },
+            query: { tab: 'settings' },
+          },
+          'URL parameters': { tab: 'settings', id: '42' },
+          Attributes: { tab: 'settings', id: '42' },
+          Variables: { isLoaded: false },
+          Apis: {},
+        },
+      },
+      afterRestore: {
+        location: {
+          route: pageComponent.route,
+          path: '/users/7',
+          params: { id: '7' },
+          query: { tab: 'activity' },
+        },
+        data: {
+          ...EMPTY_COMPONENT_DATA,
+          Location: {
+            page: '/',
+            hash: '',
+            path: '/users/7',
+            params: { id: '7' },
+            query: { tab: 'activity' },
+          },
+          'URL parameters': { tab: 'activity', id: '7' },
+          Attributes: { tab: 'activity', id: '7' },
+          Variables: { isLoaded: true },
+        },
+      },
+    })
+  })
+
+  test('keeps a preview state chosen in the editor during the capture instead of restoring the previous one', () => {
+    const component: Component = {
+      name: 'Counter',
+      attributes: { title: { name: 'title', testValue: 'Default Title' } },
+      variables: {
+        count: {
+          initialValue: valueFormula(0),
+        },
+      },
+      nodes: {},
+    }
+
+    const scenarioA: TestScenario = { attributes: { title: 'Scenario A' } }
+    const scenarioC: TestScenario = { attributes: { title: 'Scenario C' } }
+
+    const dataSignal = signal<ComponentData>({
+      ...EMPTY_COMPONENT_DATA,
+      Attributes: { title: 'Scenario A' },
+      Variables: { count: 5 },
+    })
+
+    const previewState = createPreviewState({
+      component,
+      dataSignal,
+      initialOverrides: scenarioA,
+    })
+
+    const restore = applyTemporaryPreviewState({
+      overrides: {
+        attributes: { title: 'Scenario B' },
+        variables: { count: 20 },
+      },
+      dataSignal,
+      ...previewState,
+    })
+
+    // A `preview_state` message from the editor arrives mid-capture
+    previewState.apply(scenarioC)
+
+    restore()
+
+    expect({
+      data: dataSignal.get(),
+      overrides: previewState.getOverrides(),
+    }).toEqual({
+      data: {
+        ...EMPTY_COMPONENT_DATA,
+        Attributes: { title: 'Scenario C' },
+        Variables: { count: 0 },
+        Apis: {},
+      },
+      overrides: { attributes: { title: 'Scenario C' } },
     })
   })
 })

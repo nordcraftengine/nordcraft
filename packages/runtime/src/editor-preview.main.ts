@@ -1012,7 +1012,10 @@ export const createRoot = (
             applyPreviewState: (overrides) => {
               const restore = applyTemporaryPreviewState({
                 overrides,
-                previousOverrides: previewStateOverrides,
+                getOverrides: () => previewStateOverrides,
+                setOverrides: (previous) => {
+                  previewStateOverrides = previous
+                },
                 apply: handleApplyPreviewState,
                 dataSignal,
               })

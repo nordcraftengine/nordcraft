@@ -163,30 +163,48 @@ export const applyPreviewState = (options: {
   syncOverlayRects?.()
 }
 
+/**
+ * Applies `overrides` until the returned restore function is called. Restore
+ * puts back the overrides, location and component data captured before the
+ * temporary state was applied, so live state (variables set by workflows or
+ * user interaction, API responses, etc.) survives. If the active overrides
+ * changed in the meantime (the user picked another preview state), that newer
+ * choice is kept and nothing is restored.
+ */
 export const applyTemporaryPreviewState = (options: {
   overrides: Nullable<TestScenario>
-  previousOverrides?: Nullable<TestScenario>
+  getOverrides: () => Nullable<TestScenario>
+  setOverrides: (overrides: Nullable<TestScenario>) => void
   apply: (overrides: Nullable<TestScenario>) => void
   dataSignal: Signal<ComponentData>
 }) => {
-  const { overrides, previousOverrides, apply, dataSignal } = options
-  const previousApis = { ...(dataSignal.get().Apis ?? {}) }
+  const { overrides, getOverrides, setOverrides, apply, dataSignal } = options
+  const previousOverrides = getOverrides()
+  const previousData = dataSignal.get()
+  const locationSignal = window.toddle?.locationSignal
+  const previousLocation = locationSignal?.get()
+
+  // A scenario without `apis` keeps the current Apis, so strip the previous
+  // scenario's mocks to avoid leaking them into the temporary scenario.
   if (previousOverrides?.apis) {
-    const cleanedApis = { ...previousApis }
+    const apis = { ...(previousData.Apis ?? {}) }
     for (const key of Object.keys(previousOverrides.apis)) {
-      delete cleanedApis[key]
+      delete apis[key]
     }
-    dataSignal.update((data) => ({
-      ...data,
-      Apis: cleanedApis,
-    }))
+    dataSignal.update((data) => ({ ...data, Apis: apis }))
   }
   apply(overrides)
+
   return () => {
-    apply(previousOverrides ?? null)
-    dataSignal.update((data) => ({
-      ...data,
-      Apis: previousApis,
-    }))
+    if (getOverrides() !== overrides) {
+      return
+    }
+    setOverrides(previousOverrides)
+    if (locationSignal && previousLocation) {
+      locationSignal.set(previousLocation)
+    }
+    // Restore data last, as location changes are written to the data through
+    // the route subscription.
+    dataSignal.set(previousData)
   }
 }
