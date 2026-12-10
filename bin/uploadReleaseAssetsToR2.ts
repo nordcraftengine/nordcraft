@@ -1,6 +1,7 @@
 /* eslint-disable no-console */
 import { spawnSync } from 'child_process'
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
@@ -13,9 +14,70 @@ export const RELEASE_ASSETS = [
   'css-property-keywords.json',
 ] as const
 
+export const RUNTIME_MANIFEST_SCHEMA_VERSION = 1 as const
+export const RUNTIME_COMPATIBILITY_DATE = '2026-06-17'
+export const RUNTIME_MANIFEST_FILENAME = 'manifest.json'
+
+export const RUNTIME_STATIC_ASSETS = [
+  'reset.css',
+  'reset.css.map',
+  'page.main.esm.js',
+  'page.main.esm.js.map',
+  'custom-element.main.esm.js',
+  'custom-element.main.esm.js.map',
+] as const
+
+export const RUNTIME_BACKEND_ASSETS = [
+  'backend.esm.js',
+  'backend.esm.js.map',
+  'preview.backend.esm.js',
+  'preview.backend.esm.js.map',
+] as const
+
+export const RUNTIME_RELEASE_ASSETS = [
+  ...RUNTIME_BACKEND_ASSETS,
+  ...RUNTIME_STATIC_ASSETS,
+] as const
+
 export const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable'
 export const LATEST_CACHE_CONTROL = 'public, max-age=21600'
 export const JSON_CONTENT_TYPE = 'application/json'
+
+export const getContentType = (filename: string) => {
+  if (filename.endsWith('.json') || filename.endsWith('.map')) {
+    return JSON_CONTENT_TYPE
+  }
+  if (filename.endsWith('.js') || filename.endsWith('.mjs')) {
+    return 'application/javascript'
+  }
+  if (filename.endsWith('.css')) {
+    return 'text/css'
+  }
+  return 'application/octet-stream'
+}
+
+export const buildRuntimeReleaseManifest = (version: string) => ({
+  schemaVersion: RUNTIME_MANIFEST_SCHEMA_VERSION,
+  runtimeVersion: version,
+  compatibilityDate: RUNTIME_COMPATIBILITY_DATE,
+  compatibilityFlags: [] as string[],
+  production: {
+    backend: 'backend.esm.js',
+    staticAssets: [...RUNTIME_STATIC_ASSETS],
+    projectArtifacts: [
+      'project',
+      'routes',
+      'components',
+      'styles',
+      'customCode',
+      'pageComponentsJson',
+    ] as const,
+  },
+  preview: {
+    backend: 'preview.backend.esm.js',
+    staticAssets: [...RUNTIME_STATIC_ASSETS],
+  },
+})
 
 export const isValidReleaseVersion = (version: string) => {
   const trimmed = version.trim()
@@ -35,35 +97,72 @@ export const getR2UploadTargets = (
   options?: {
     bucket?: string
     prefix?: string
+    runtimePrefix?: string
     distDir?: string
+    manifestFilePath?: string
     versionCacheControl?: string
     latestCacheControl?: string
   },
 ) => {
   const bucket = options?.bucket ?? process.env.R2_BUCKET_NAME ?? 'public'
-  const prefix = options?.prefix ?? 'editor'
+  const editorPrefix = options?.prefix ?? 'editor'
+  const runtimePrefix = options?.runtimePrefix ?? 'runtime'
   const dist = options?.distDir ?? path.resolve(__dirname, '../dist')
   const versionCacheControl =
     options?.versionCacheControl ?? IMMUTABLE_CACHE_CONTROL
   const latestCacheControl = options?.latestCacheControl ?? LATEST_CACHE_CONTROL
 
-  return RELEASE_ASSETS.flatMap((filename) => {
-    const filePath = path.resolve(dist, filename)
+  const createVersionAndLatestTargets = ({
+    filePath,
+    filename,
+    prefix,
+  }: {
+    filePath: string
+    filename: string
+    prefix: string
+  }) => {
+    const contentType = getContentType(filename)
     return [
       {
         filePath,
         destination: `${bucket}/${prefix}/${version}/${filename}`,
-        contentType: JSON_CONTENT_TYPE,
+        contentType,
         cacheControl: versionCacheControl,
       },
       {
         filePath,
         destination: `${bucket}/${prefix}/latest/${filename}`,
-        contentType: JSON_CONTENT_TYPE,
+        contentType,
         cacheControl: latestCacheControl,
       },
     ]
-  })
+  }
+
+  const editorTargets = RELEASE_ASSETS.flatMap((filename) =>
+    createVersionAndLatestTargets({
+      filePath: path.resolve(dist, filename),
+      filename,
+      prefix: editorPrefix,
+    }),
+  )
+
+  const runtimeTargets = RUNTIME_RELEASE_ASSETS.flatMap((filename) =>
+    createVersionAndLatestTargets({
+      filePath: path.resolve(dist, filename),
+      filename,
+      prefix: runtimePrefix,
+    }),
+  )
+
+  const manifestTargets = options?.manifestFilePath
+    ? createVersionAndLatestTargets({
+        filePath: options.manifestFilePath,
+        filename: RUNTIME_MANIFEST_FILENAME,
+        prefix: runtimePrefix,
+      })
+    : []
+
+  return [...editorTargets, ...runtimeTargets, ...manifestTargets]
 }
 
 export const uploadFileToR2 = (
@@ -110,6 +209,7 @@ export const uploadReleaseAssetsToR2 = (
   options?: {
     bucket?: string
     prefix?: string
+    runtimePrefix?: string
     distDir?: string
     versionCacheControl?: string
     latestCacheControl?: string
@@ -130,19 +230,42 @@ export const uploadReleaseAssetsToR2 = (
 
   const normalizedVersion = version.trim()
   const uploader = options?.uploader ?? uploadFileToR2
-  const targets = getR2UploadTargets(normalizedVersion, options)
+  const assetTargets = getR2UploadTargets(normalizedVersion, options)
 
-  for (const { filePath } of targets) {
+  for (const { filePath } of assetTargets) {
     if (!fs.existsSync(filePath)) {
       throw new Error(`Asset file not found: ${filePath}`)
     }
   }
 
-  for (const { filePath, destination, contentType, cacheControl } of targets) {
-    console.log(
-      `Uploading ${filePath} -> ${destination} (Content-Type: ${contentType}, Cache-Control: ${cacheControl})`,
-    )
-    uploader(destination, filePath, { contentType, cacheControl })
+  // Generate manifest.json in a temp directory so it is uploaded to R2 only
+  // and never written into ./dist (which is uploaded to GitHub Releases).
+  const tempDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'nordcraft-r2-manifest-'),
+  )
+  try {
+    const manifestFilePath = path.join(tempDir, RUNTIME_MANIFEST_FILENAME)
+    const manifest = buildRuntimeReleaseManifest(normalizedVersion)
+    fs.writeFileSync(manifestFilePath, `${JSON.stringify(manifest, null, 2)}\n`)
+
+    const allTargets = getR2UploadTargets(normalizedVersion, {
+      ...options,
+      manifestFilePath,
+    })
+
+    for (const {
+      filePath,
+      destination,
+      contentType,
+      cacheControl,
+    } of allTargets) {
+      console.log(
+        `Uploading ${filePath} -> ${destination} (Content-Type: ${contentType}, Cache-Control: ${cacheControl})`,
+      )
+      uploader(destination, filePath, { contentType, cacheControl })
+    }
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true })
   }
 }
 
