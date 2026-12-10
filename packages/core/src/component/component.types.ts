@@ -344,6 +344,8 @@ export interface CustomActionArgument {
 
 export interface ActionModelActions {
   actions?: Nullable<ActionModel[]>
+  // @deprecated - dummyEvent only belongs on action definitions, not action call sites
+  dummyEvent?: unknown
 }
 
 export interface CustomActionModel {
