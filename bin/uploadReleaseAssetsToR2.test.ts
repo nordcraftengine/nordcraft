@@ -108,10 +108,9 @@ describe('uploadReleaseAssetsToR2', () => {
   })
 
   describe('getR2UploadTargets', () => {
-    test('generates version and latest targets for editor assets, runtime assets, and R2-only manifest', () => {
+    test('generates version and latest targets for editor and runtime assets', () => {
       const targets = getR2UploadTargets('1.2.3', {
         distDir: '/fake/dist',
-        manifestFilePath: '/tmp/manifest.json',
       })
 
       expect(targets).toEqual([
@@ -271,52 +270,33 @@ describe('uploadReleaseAssetsToR2', () => {
           contentType: JSON_CONTENT_TYPE,
           cacheControl: LATEST_CACHE_CONTROL,
         },
-        {
-          filePath: '/tmp/manifest.json',
-          destination: `public/runtime/1.2.3/${RUNTIME_MANIFEST_FILENAME}`,
-          contentType: JSON_CONTENT_TYPE,
-          cacheControl: IMMUTABLE_CACHE_CONTROL,
-        },
-        {
-          filePath: '/tmp/manifest.json',
-          destination: `public/runtime/latest/${RUNTIME_MANIFEST_FILENAME}`,
-          contentType: JSON_CONTENT_TYPE,
-          cacheControl: LATEST_CACHE_CONTROL,
-        },
       ])
     })
 
-    test('supports custom bucket, editor prefix, and runtime prefix', () => {
+    test('supports custom bucket', () => {
       const targets = getR2UploadTargets('2.0.0', {
         bucket: 'my-assets',
-        prefix: 'custom-editor',
-        runtimePrefix: 'custom-runtime',
         distDir: '/custom/dist',
-        manifestFilePath: '/tmp/manifest.json',
       })
 
       expect({
+        totalTargets: targets.length,
         firstEditor: targets[0],
         firstRuntime: targets[RELEASE_ASSETS.length * 2],
-        lastManifest: targets[targets.length - 1],
       }).toEqual({
+        totalTargets:
+          (RELEASE_ASSETS.length + RUNTIME_RELEASE_ASSETS.length) * 2,
         firstEditor: {
           filePath: '/custom/dist/elements.json',
-          destination: 'my-assets/custom-editor/2.0.0/elements.json',
+          destination: 'my-assets/editor/2.0.0/elements.json',
           contentType: JSON_CONTENT_TYPE,
           cacheControl: IMMUTABLE_CACHE_CONTROL,
         },
         firstRuntime: {
           filePath: '/custom/dist/backend.esm.js',
-          destination: 'my-assets/custom-runtime/2.0.0/backend.esm.js',
+          destination: 'my-assets/runtime/2.0.0/backend.esm.js',
           contentType: 'application/javascript',
           cacheControl: IMMUTABLE_CACHE_CONTROL,
-        },
-        lastManifest: {
-          filePath: '/tmp/manifest.json',
-          destination: 'my-assets/custom-runtime/latest/manifest.json',
-          contentType: JSON_CONTENT_TYPE,
-          cacheControl: LATEST_CACHE_CONTROL,
         },
       })
     })

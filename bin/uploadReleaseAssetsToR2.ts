@@ -92,77 +92,73 @@ export const isValidReleaseVersion = (version: string) => {
   )
 }
 
+const EDITOR_PREFIX = 'editor'
+const RUNTIME_PREFIX = 'runtime'
+
+const getR2Bucket = (bucket?: string) =>
+  bucket ?? process.env.R2_BUCKET_NAME ?? 'public'
+
+const createVersionAndLatestTargets = ({
+  bucket,
+  prefix,
+  version,
+  filePath,
+  filename,
+}: {
+  bucket: string
+  prefix: string
+  version: string
+  filePath: string
+  filename: string
+}) => {
+  const contentType = getContentType(filename)
+  return [
+    {
+      filePath,
+      destination: `${bucket}/${prefix}/${version}/${filename}`,
+      contentType,
+      cacheControl: IMMUTABLE_CACHE_CONTROL,
+    },
+    {
+      filePath,
+      destination: `${bucket}/${prefix}/latest/${filename}`,
+      contentType,
+      cacheControl: LATEST_CACHE_CONTROL,
+    },
+  ]
+}
+
 export const getR2UploadTargets = (
   version: string,
   options?: {
     bucket?: string
-    prefix?: string
-    runtimePrefix?: string
     distDir?: string
-    manifestFilePath?: string
-    versionCacheControl?: string
-    latestCacheControl?: string
   },
 ) => {
-  const bucket = options?.bucket ?? process.env.R2_BUCKET_NAME ?? 'public'
-  const editorPrefix = options?.prefix ?? 'editor'
-  const runtimePrefix = options?.runtimePrefix ?? 'runtime'
+  const bucket = getR2Bucket(options?.bucket)
   const dist = options?.distDir ?? path.resolve(__dirname, '../dist')
-  const versionCacheControl =
-    options?.versionCacheControl ?? IMMUTABLE_CACHE_CONTROL
-  const latestCacheControl = options?.latestCacheControl ?? LATEST_CACHE_CONTROL
-
-  const createVersionAndLatestTargets = ({
-    filePath,
-    filename,
-    prefix,
-  }: {
-    filePath: string
-    filename: string
-    prefix: string
-  }) => {
-    const contentType = getContentType(filename)
-    return [
-      {
-        filePath,
-        destination: `${bucket}/${prefix}/${version}/${filename}`,
-        contentType,
-        cacheControl: versionCacheControl,
-      },
-      {
-        filePath,
-        destination: `${bucket}/${prefix}/latest/${filename}`,
-        contentType,
-        cacheControl: latestCacheControl,
-      },
-    ]
-  }
 
   const editorTargets = RELEASE_ASSETS.flatMap((filename) =>
     createVersionAndLatestTargets({
+      bucket,
+      prefix: EDITOR_PREFIX,
+      version,
       filePath: path.resolve(dist, filename),
       filename,
-      prefix: editorPrefix,
     }),
   )
 
   const runtimeTargets = RUNTIME_RELEASE_ASSETS.flatMap((filename) =>
     createVersionAndLatestTargets({
+      bucket,
+      prefix: RUNTIME_PREFIX,
+      version,
       filePath: path.resolve(dist, filename),
       filename,
-      prefix: runtimePrefix,
     }),
   )
 
-  const manifestTargets = options?.manifestFilePath
-    ? createVersionAndLatestTargets({
-        filePath: options.manifestFilePath,
-        filename: RUNTIME_MANIFEST_FILENAME,
-        prefix: runtimePrefix,
-      })
-    : []
-
-  return [...editorTargets, ...runtimeTargets, ...manifestTargets]
+  return [...editorTargets, ...runtimeTargets]
 }
 
 export const uploadFileToR2 = (
@@ -208,11 +204,7 @@ export const uploadReleaseAssetsToR2 = (
   version: string,
   options?: {
     bucket?: string
-    prefix?: string
-    runtimePrefix?: string
     distDir?: string
-    versionCacheControl?: string
-    latestCacheControl?: string
     uploader?: (
       destination: string,
       filePath: string,
@@ -229,6 +221,7 @@ export const uploadReleaseAssetsToR2 = (
   }
 
   const normalizedVersion = version.trim()
+  const bucket = getR2Bucket(options?.bucket)
   const uploader = options?.uploader ?? uploadFileToR2
   const assetTargets = getR2UploadTargets(normalizedVersion, options)
 
@@ -248,17 +241,18 @@ export const uploadReleaseAssetsToR2 = (
     const manifest = buildRuntimeReleaseManifest(normalizedVersion)
     fs.writeFileSync(manifestFilePath, `${JSON.stringify(manifest, null, 2)}\n`)
 
-    const allTargets = getR2UploadTargets(normalizedVersion, {
-      ...options,
-      manifestFilePath,
+    const manifestTargets = createVersionAndLatestTargets({
+      bucket,
+      prefix: RUNTIME_PREFIX,
+      version: normalizedVersion,
+      filePath: manifestFilePath,
+      filename: RUNTIME_MANIFEST_FILENAME,
     })
 
-    for (const {
-      filePath,
-      destination,
-      contentType,
-      cacheControl,
-    } of allTargets) {
+    for (const { filePath, destination, contentType, cacheControl } of [
+      ...assetTargets,
+      ...manifestTargets,
+    ]) {
       console.log(
         `Uploading ${filePath} -> ${destination} (Content-Type: ${contentType}, Cache-Control: ${cacheControl})`,
       )
