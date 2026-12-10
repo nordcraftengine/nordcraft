@@ -2,6 +2,7 @@ import { isLegacyApi } from '../api/api'
 import type { ComponentAPI } from '../api/apiTypes'
 import { LegacyToddleApi } from '../api/LegacyToddleApi'
 import { ToddleApiV2 } from '../api/ToddleApiV2'
+import { BUILTIN_PREFIX } from '../const'
 import { isFormula, type Formula } from '../formula/formula'
 import type { GlobalFormulas } from '../formula/formulaTypes'
 import {
@@ -27,7 +28,7 @@ export type ComponentItem = [
   string,
 ]
 
-const isStdLibName = (name: string) => name.startsWith('@toddle/')
+const isStdLibName = (name: string) => name.startsWith(BUILTIN_PREFIX)
 
 /**
  * Names of the project formulas (not package or standard library formulas)
@@ -102,6 +103,9 @@ export class ToddleComponent<Handler> {
    * Names of the project formulas a formula uses, including the ones used
    * inside the project formulas it calls. Package and standard library
    * formulas are left out.
+   *
+   * Legacy built-in formulas without the `@toddle/` prefix look like project
+   * formulas, so look the names up in the project's formulas.
    */
   static projectFormulasInFormula<Handler>({
     formula,
@@ -189,8 +193,17 @@ export class ToddleComponent<Handler> {
     }
 
     const itemId = ([section, key]: ComponentItem) => `${section}/${key}`
-    const seen = new Set(items.map(itemId))
-    const queue = items.filter((item) => this.hasItem(item))
+    const seen = new Set<string>()
+    const queue: ComponentItem[] = []
+    for (const item of items) {
+      const id = itemId(item)
+      if (!seen.has(id)) {
+        seen.add(id)
+        if (this.hasItem(item)) {
+          queue.push(item)
+        }
+      }
+    }
     const add = (item: ComponentItem) => {
       if (seen.has(itemId(item)) || !this.hasItem(item)) {
         return
@@ -247,15 +260,20 @@ export class ToddleComponent<Handler> {
           case undefined:
           case null:
             // Legacy actions
-            if (action.name === 'UpdateVariable') {
-              const variable = legacyArgumentValue(action, 0)
-              if (isDefined(variable)) {
-                add(['variables', variable])
-              }
-            } else if (action.name === 'TriggerEvent') {
-              const event = legacyArgumentValue(action, 'name')
-              if (isDefined(event)) {
-                eventNames.add(event)
+            if (!isDefined(action.version) && !isDefined(action.package)) {
+              if (
+                action.name === 'UpdateVariable' ||
+                action.name === 'Update Variable'
+              ) {
+                const variable = legacyArgumentValue(action, 0)
+                if (isDefined(variable)) {
+                  add(['variables', variable])
+                }
+              } else if (action.name === 'TriggerEvent') {
+                const event = legacyArgumentValue(action, 'name')
+                if (isDefined(event)) {
+                  eventNames.add(event)
+                }
               }
             }
             break
@@ -289,12 +307,24 @@ export class ToddleComponent<Handler> {
         ),
       ],
       contexts: Object.fromEntries(
-        [...contexts]
-          .filter(([provider]) => isDefined(this.contexts?.[provider]))
-          .map(([provider, used]) => [
-            provider,
-            { formulas: [...used.formulas], workflows: [...used.workflows] },
-          ]),
+        [...contexts].flatMap(([provider, used]) => {
+          const subscribed = this.contexts?.[provider]
+          if (!isDefined(subscribed)) {
+            return []
+          }
+          const subscribedFormulas = new Set(subscribed.formulas)
+          const subscribedWorkflows = new Set(subscribed.workflows)
+          const formulas = [...used.formulas].filter((f) =>
+            subscribedFormulas.has(f),
+          )
+          const workflows = [...used.workflows].filter((w) =>
+            subscribedWorkflows.has(w),
+          )
+          if (formulas.length === 0 && workflows.length === 0) {
+            return []
+          }
+          return [[provider, { formulas, workflows }]] as const
+        }),
       ),
     }
   }
@@ -306,8 +336,9 @@ export class ToddleComponent<Handler> {
    * context providers it subscribes to, by name. Package and standard library
    * items are left out, and a package component uses no project files.
    *
-   * Legacy custom actions look like legacy built-in actions, so look the
-   * action names up in the project's actions.
+   * Legacy custom actions and legacy built-in formulas without the `@toddle/`
+   * prefix look like project actions and formulas, so look the names up in
+   * the project's actions and formulas.
    */
   projectDependencies() {
     const formulas = new Set<string>()

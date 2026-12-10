@@ -61,7 +61,11 @@ const itemsComponent: Component = {
           inputs: {},
           onSuccess: {
             actions: [
-              { type: 'TriggerWorkflow', workflow: 'increment', parameters: {} },
+              {
+                type: 'TriggerWorkflow',
+                workflow: 'increment',
+                parameters: {},
+              },
             ],
           },
         },
@@ -140,6 +144,225 @@ describe('ToddleComponent.itemDependencies', () => {
       workflows: [],
       apis: [],
       attributes: ['a1'],
+      events: [],
+      contexts: {},
+    })
+  })
+
+  test('it leaves out unsubscribed context formulas and workflows', () => {
+    const demo = new ToddleComponent({
+      component: {
+        name: 'demo',
+        nodes: {},
+        contexts: {
+          ThemeProvider: { formulas: ['theme'], workflows: ['setTheme'] },
+          OnlyUnsubscribed: { formulas: ['other'], workflows: [] },
+        },
+        workflows: {
+          run: {
+            name: 'run',
+            parameters: [],
+            actions: [
+              {
+                type: 'TriggerWorkflow',
+                workflow: 'setTheme',
+                parameters: {},
+                contextProvider: 'ThemeProvider',
+              },
+              {
+                type: 'TriggerWorkflow',
+                workflow: 'unsubscribedWorkflow',
+                parameters: {},
+                contextProvider: 'ThemeProvider',
+              },
+              {
+                type: 'TriggerEvent',
+                event: 'Changed',
+                data: {
+                  type: 'array',
+                  arguments: [
+                    {
+                      formula: {
+                        type: 'path',
+                        path: ['Contexts', 'ThemeProvider', 'theme'],
+                      },
+                    },
+                    {
+                      formula: {
+                        type: 'path',
+                        path: ['Contexts', 'ThemeProvider', 'unsubscribed'],
+                      },
+                    },
+                    {
+                      formula: {
+                        type: 'path',
+                        path: ['Contexts', 'OnlyUnsubscribed', 'missing'],
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      },
+      getComponent: () => undefined,
+      packageName: undefined,
+      globalFormulas: { formulas: {}, packages: {} },
+    })
+    expect(demo.itemDependencies([['workflows', 'run']])).toEqual({
+      variables: [],
+      formulas: [],
+      workflows: [],
+      apis: [],
+      attributes: [],
+      events: [],
+      contexts: {
+        ThemeProvider: { formulas: ['theme'], workflows: ['setTheme'] },
+      },
+    })
+  })
+
+  test('it handles legacy Update Variable and ignores v2/package actions with legacy names', () => {
+    const demo = new ToddleComponent({
+      component: {
+        name: 'demo',
+        nodes: {},
+        variables: {
+          spacedVar: { initialValue: valueFormula(0) },
+          v2Var: { initialValue: valueFormula(0) },
+          pkgVar: { initialValue: valueFormula(0) },
+        },
+        events: [
+          { name: 'V2Event', dummyEvent: null },
+          { name: 'PkgEvent', dummyEvent: null },
+        ],
+        workflows: {
+          run: {
+            name: 'run',
+            parameters: [],
+            actions: [
+              {
+                name: 'Update Variable',
+                arguments: [
+                  { name: 'Variable', formula: valueFormula('spacedVar') },
+                  { name: 'Value', formula: valueFormula(1) },
+                ],
+              },
+              {
+                type: 'Custom',
+                version: 2,
+                name: 'UpdateVariable',
+                arguments: [
+                  { name: 'Variable', formula: valueFormula('v2Var') },
+                ],
+              },
+              {
+                type: 'Custom',
+                package: 'my-pkg',
+                name: 'UpdateVariable',
+                arguments: [
+                  { name: 'Variable', formula: valueFormula('pkgVar') },
+                ],
+              },
+              {
+                type: 'Custom',
+                version: 2,
+                name: 'TriggerEvent',
+                arguments: [{ name: 'name', formula: valueFormula('V2Event') }],
+              },
+              {
+                type: 'Custom',
+                package: 'my-pkg',
+                name: 'TriggerEvent',
+                arguments: [
+                  { name: 'name', formula: valueFormula('PkgEvent') },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      getComponent: () => undefined,
+      packageName: undefined,
+      globalFormulas: { formulas: {}, packages: {} },
+    })
+    expect(demo.itemDependencies([['workflows', 'run']])).toEqual({
+      variables: ['spacedVar'],
+      formulas: [],
+      workflows: [],
+      apis: [],
+      attributes: [],
+      events: [],
+      contexts: {},
+    })
+  })
+
+  test('it walks API items including v2 and legacy API callbacks and AbortFetch', () => {
+    const demo = new ToddleComponent({
+      component: {
+        name: 'demo',
+        nodes: {},
+        attributes: {
+          byKey: { name: 'DifferentDisplayName', testValue: 'x' },
+        },
+        variables: {
+          v2Done: { initialValue: valueFormula(false) },
+          legacyDone: { initialValue: valueFormula(false) },
+        },
+        apis: {
+          v2Api: {
+            name: 'v2Api',
+            type: 'http',
+            version: 2,
+            url: { type: 'path', path: ['Attributes', 'byKey'] },
+            inputs: {},
+            client: {
+              onCompleted: {
+                trigger: 'onCompleted',
+                actions: [
+                  {
+                    type: 'SetVariable',
+                    variable: 'v2Done',
+                    data: valueFormula(true),
+                  },
+                  { type: 'AbortFetch', api: 'legacyApi' },
+                ],
+              },
+            },
+          },
+          legacyApi: {
+            name: 'legacyApi',
+            type: 'REST',
+            url: valueFormula('https://example.com'),
+            onFailed: {
+              trigger: 'onFailed',
+              actions: [
+                {
+                  type: 'SetVariable',
+                  variable: 'legacyDone',
+                  data: valueFormula(true),
+                },
+              ],
+            },
+          },
+        },
+      },
+      getComponent: () => undefined,
+      packageName: undefined,
+      globalFormulas: { formulas: {}, packages: {} },
+    })
+    expect(
+      demo.itemDependencies([
+        ['apis', 'v2Api'],
+        ['apis', 'v2Api'],
+      ]),
+    ).toEqual({
+      variables: ['v2Done', 'legacyDone'],
+      formulas: [],
+      workflows: [],
+      apis: ['legacyApi'],
+      attributes: ['byKey'],
       events: [],
       contexts: {},
     })
@@ -273,5 +496,66 @@ describe('ToddleComponent.projectFormulasInFormula', () => {
         globalFormulas: {},
       }),
     ).toEqual(['outer'])
+  })
+
+  test('it excludes formulas inside package formulas while keeping project formula arguments', () => {
+    expect(
+      ToddleComponent.projectFormulasInFormula({
+        formula: functionFormula('pkgOuter', {
+          package: 'my-pkg',
+          arguments: [
+            { name: 'arg', formula: functionFormula('projectArgFormula') },
+          ],
+        }),
+        globalFormulas: {
+          formulas: {
+            projectArgFormula: {
+              name: 'projectArgFormula',
+              arguments: [],
+              formula: valueFormula(1),
+            },
+          },
+          packages: {
+            'my-pkg': {
+              formulas: {
+                pkgOuter: {
+                  name: 'pkgOuter',
+                  arguments: [],
+                  formula: functionFormula('pkgInner'),
+                },
+                pkgInner: {
+                  name: 'pkgInner',
+                  arguments: [],
+                  formula: valueFormula(2),
+                },
+              },
+            },
+          },
+        },
+      }),
+    ).toEqual(['projectArgFormula'])
+  })
+
+  test('it handles cyclic project formulas without looping', () => {
+    expect(
+      ToddleComponent.projectFormulasInFormula({
+        formula: functionFormula('first'),
+        globalFormulas: {
+          formulas: {
+            first: {
+              name: 'first',
+              arguments: [],
+              formula: functionFormula('second'),
+            },
+            second: {
+              name: 'second',
+              arguments: [],
+              formula: functionFormula('first'),
+            },
+          },
+          packages: {},
+        },
+      }),
+    ).toEqual(['first', 'second'])
   })
 })
