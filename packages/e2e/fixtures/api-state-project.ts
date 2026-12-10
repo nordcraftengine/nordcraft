@@ -5,8 +5,12 @@ import { element, textNode } from './helpers'
 
 export const createApiStateComponents = ({
   shouldFetch,
+  ssrEnabled = false,
+  apiUrl = '/api/files',
 }: {
   shouldFetch: boolean
+  ssrEnabled?: boolean
+  apiUrl?: string
 }): Component[] => [
   {
     name: 'ApiStatePage',
@@ -33,10 +37,19 @@ export const createApiStateComponents = ({
         version: 2,
         name: 'Load files',
         type: 'http',
-        url: valueFormula('/api/files'),
+        url: valueFormula(apiUrl),
         autoFetch: pathFormula(['Variables', 'shouldFetch']),
         inputs: {},
         server: {
+          ...(ssrEnabled
+            ? {
+                ssr: {
+                  enabled: {
+                    formula: valueFormula(true),
+                  },
+                },
+              }
+            : {}),
           proxy: {
             enabled: {
               formula: valueFormula(false),

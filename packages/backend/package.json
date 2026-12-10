@@ -34,14 +34,16 @@
     "watch": "tsgo --noEmit -w"
   },
   "dependencies": {
+    "@hono/bun": "1.0.1",
+    "@hono/cloudflare-workers": "1.0.1",
     "@hono/node-server": "2.1.11",
     "@nordcraft/core": "workspace:*",
     "@nordcraft/ssr": "workspace:*",
-    "hono": "4.13.23"
+    "hono": "5.0.0"
   },
   "devDependencies": {
     "@nordcraft/runtime": "workspace:*",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "wrangler": "4.166.0"
   }
 }

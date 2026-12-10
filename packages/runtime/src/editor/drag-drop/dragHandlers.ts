@@ -11,6 +11,7 @@ import {
   dragInsertStarted,
   dropStylePropsOf,
   getPrimaryChildElements,
+  isMultiDrag,
   isPrimaryNodeElement,
   measureReorderPermutations,
   nodeIndexFromId,
@@ -29,24 +30,64 @@ export const HOVER_STILL_MS = 1000
 export const HOVER_BLINK_MS = 600
 export const HOVER_BLINK_TICK_MS = 150
 
+/**
+ * Style non-primary elements during a multi-node drag:
+ * - On move (`asCopy = false`), hide them (`display: none`) so their layout space
+ *   collapses while the group is being relocated.
+ * - On copy (`asCopy = true`), keep them in place at `opacity: 0.5` as ghosts
+ *   showing where the originals remain while the copies are dragged.
+ */
+const styleSecondaryMultiDragElements = (
+  elements: readonly HTMLElement[],
+  primaryElement: HTMLElement,
+  asCopy: boolean,
+) => {
+  for (const el of elements) {
+    if (el !== primaryElement) {
+      if (asCopy) {
+        el.style.removeProperty('display')
+        el.style.setProperty('opacity', '0.5')
+      } else {
+        el.style.removeProperty('opacity')
+        el.style.setProperty('display', 'none')
+      }
+    }
+  }
+}
+
 export const handleDragStarted = (
   messageData: { x: number; y: number },
-  selectedNodeId: string | null,
+  selectedNodeIds: readonly string[],
   altKey: boolean,
 ): DragInsertState | null => {
-  const draggedElement = getDOMNodeFromNodeId(selectedNodeId)
+  const ids = selectedNodeIds.filter((id) => id && id !== '0')
+
+  if (ids.length === 0) {
+    return null
+  }
+
+  const primaryNodeId = ids[ids.length - 1]
+  const draggedElement = getDOMNodeFromNodeId(primaryNodeId)
   if (
     !(draggedElement instanceof HTMLElement) ||
     !draggedElement.parentElement
   ) {
     return null
   }
+
+  const hasMultipleIds = ids.length > 1
+  const multiDragElements = hasMultipleIds
+    ? ids
+        .map((id) => getDOMNodeFromNodeId(id))
+        .filter((el): el is HTMLElement => el instanceof HTMLElement)
+    : undefined
+
   const repeatedNodes = Array.from(
     draggedElement.parentElement.children,
   ).filter(
     (node) =>
       node instanceof HTMLElement &&
-      node.getAttribute('data-id')?.startsWith(selectedNodeId + '('),
+      node.getAttribute('data-id')?.startsWith(primaryNodeId + '('),
   ) as HTMLElement[]
 
   const dragState = dragInsertStarted({
@@ -56,6 +97,13 @@ export const handleDragStarted = (
     repeatedNodes,
     asCopy: altKey,
   })
+
+  if (hasMultipleIds && multiDragElements && multiDragElements.length > 1) {
+    dragState.mode = 'insert'
+    dragState.multiDragNodeIds = [...ids]
+    dragState.multiDragElements = multiDragElements
+    styleSecondaryMultiDragElements(multiDragElements, draggedElement, altKey)
+  }
 
   if (altKey) {
     const nextRect = dragState.element.getBoundingClientRect()
@@ -74,6 +122,7 @@ export const handleDragMouseMove = (
   const { x, y } = messageData
   dragState.lastCursorPosition = { x, y }
   dragState.metaKey = metaKey
+
   const containerRect = dragState.initialContainer.getBoundingClientRect()
   const tolerance = dragState.trueOrigin ? 16 : 0
   const draggingInsideContainer = rectHasPoint(
@@ -86,10 +135,14 @@ export const handleDragMouseMove = (
     dragState.offset.x -= (x - (rect.left + rect.width / 2)) * 0.1
     dragState.offset.y -= (y - (rect.top + rect.height / 2)) * 0.1
   }
-  // A lone element has no reorder targets: it goes to insert mode so it can
-  // be placed in any of the 9 spots (duplicate drags count the copy too and
-  // stay in reorder; CMD still forces insert mode).
-  if (draggingInsideContainer && !metaKey && !dragState.isSoleChildDrag) {
+  // Multi-node drag always uses insert mode (never reorder) and excludes all selected elements and their subtrees.
+  if (isMultiDrag(dragState)) {
+    dragInsertMove('drag', dragState, dragState.multiDragElements)
+  } else if (
+    draggingInsideContainer &&
+    !metaKey &&
+    !dragState.isSoleChildDrag
+  ) {
     // Back to reordering: any hovered insert target is gone.
     cancelHoverInsert(dragState)
     void dragReorder(dragState)
@@ -166,6 +219,14 @@ export const handleDragAltToggle = async (
     }
   }
 
+  if (isMultiDrag(dragState)) {
+    styleSecondaryMultiDragElements(
+      dragState.multiDragElements,
+      dragState.element,
+      asCopy,
+    )
+  }
+
   centerGhostOnCursor(dragState)
 
   // Recalculate reorder permutations for current container
@@ -177,8 +238,9 @@ export const handleDragAltToggle = async (
 
   // Invalidate and recalculate drop areas to account for layout shifts and eligibility
   dragState.insertAreas = undefined
-  const exclude =
-    dragState.metaKey || dragState.isSoleChildDrag || Boolean(dragState.copy)
+  const exclude = isMultiDrag(dragState)
+    ? dragState.multiDragElements
+    : dragState.metaKey || dragState.isSoleChildDrag || Boolean(dragState.copy)
       ? [dragState.element]
       : [dragState.element, dragState.initialContainer]
 
@@ -469,6 +531,9 @@ export const handleDragEnded = async (
         postMessageToEditor({
           type: 'nodeMoved',
           copy: Boolean(dragState.copy),
+          ...(dragState.multiDragNodeIds
+            ? { nodeIds: dragState.multiDragNodeIds }
+            : {}),
           parent: selectedPermutation.parent.getAttribute('data-id'),
           index: selectedPermutation.index,
           slot: selectedPermutation.slot,

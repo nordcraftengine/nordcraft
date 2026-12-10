@@ -1,7 +1,7 @@
+import { getConnInfo } from '@hono/cloudflare-workers'
 import type { ProjectFiles } from '@nordcraft/ssr'
 import { splitRoutes } from '@nordcraft/ssr'
 import type { Context } from 'hono'
-import { getConnInfo } from 'hono/cloudflare-workers'
 import { createMiddleware } from 'hono/factory'
 import type { HonoProject, HonoRoutes, PreviewHonoEnv } from '../hono'
 import { getApp } from './app'

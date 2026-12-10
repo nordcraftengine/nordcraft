@@ -72,11 +72,16 @@ const rectFromCentre = (c: Point, w: number, h: number) =>
  *   A `transform-origin` with a z length is part of that matrix too, so the consumer
  *   never has to know about it. See `getExactOverlay`.
  */
-export function getRectData(selectedNode: Element | null | undefined) {
+export function getRectData(
+  selectedNode: Element | null | undefined,
+  cache: FrameCache = new Map(),
+  options?: { skipRelated?: boolean },
+) {
   if (!selectedNode) {
     return null
   }
 
+  const skipRelated = Boolean(options?.skipRelated)
   const style = getStyle(selectedNode)
   const {
     display,
@@ -90,12 +95,11 @@ export function getRectData(selectedNode: Element | null | undefined) {
   } = style
 
   // Solved frames are shared by the node, its parent, children and repeat items.
-  const cache: FrameCache = new Map()
   const overlay = getOverlay(selectedNode, cache)
   const { rect, rotate: matrix, scale: boxScale } = overlay
   const parent = selectedNode.parentElement
   const parentData =
-    parent && parent !== document.documentElement
+    !skipRelated && parent && parent !== document.documentElement
       ? getParentRectData(parent, cache)
       : null
 
@@ -134,10 +138,12 @@ export function getRectData(selectedNode: Element | null | undefined) {
     screen: getScreen(overlay),
     transformOrigin,
     parent: parentData,
-    children: Array.from(selectedNode.children).map((child) =>
-      getBasicRectData(child, cache),
-    ),
-    repeatItems: getRepeatItemsData(selectedNode, cache),
+    children: skipRelated
+      ? []
+      : Array.from(selectedNode.children).map((child) =>
+          getBasicRectData(child, cache),
+        ),
+    repeatItems: skipRelated ? null : getRepeatItemsData(selectedNode, cache),
     rawTransforms: {
       transform: style.transform,
       translate: style.translate,
@@ -146,6 +152,24 @@ export function getRectData(selectedNode: Element | null | undefined) {
       perspective: style.perspective,
     },
   }
+}
+
+export function getSelectionRectsData(
+  entries: ReadonlyArray<{ nodeId: string; element: Element | null }>,
+  options?: { skipRelated?: boolean },
+) {
+  const cache: FrameCache = new Map()
+  const rects: Array<{
+    nodeId: string
+    rect: NonNullable<ReturnType<typeof getRectData>>
+  }> = []
+  for (const { nodeId, element } of entries) {
+    const rect = getRectData(element, cache, options)
+    if (rect) {
+      rects.push({ nodeId, rect })
+    }
+  }
+  return rects
 }
 
 const getStyle = (el: Element) => window.getComputedStyle(el)

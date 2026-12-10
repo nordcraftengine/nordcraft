@@ -12,6 +12,7 @@ import {
 } from '@nordcraft/ssr/dist/index'
 import fs from 'node:fs'
 import path from 'node:path'
+import { API_RESPONSE_ITEMS, SSR_API_FILES_PATH } from './fixtures/constants'
 import { createCustomCode, loadFixtures } from './fixtures/loader'
 
 export const FIXTURE_PROJECT_ID = 'e2e'
@@ -221,6 +222,10 @@ export const writeFixtureProject = async (outputDir: string) => {
     )
   }
   writeJavaScriptFile(path.join(staticDir, 'reset.css'), RESET_STYLES)
+  writeJavaScriptFile(
+    path.join(outputDir, 'assets', SSR_API_FILES_PATH.replace(/^\//, '')),
+    JSON.stringify({ items: API_RESPONSE_ITEMS }),
+  )
 
   return outputDir
 }

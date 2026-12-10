@@ -42,27 +42,67 @@ export const clearSelectedStyleVariant = (
   }
 }
 
+const buildNodeSelector = (nodeId: string, pseudoElement: string) =>
+  `[${DATA_ATTR_ID}="${nodeId}"]${pseudoElement}, [${DATA_ATTR_ID}="${nodeId}"] ~ [${DATA_ATTR_ID}^="${nodeId}("]${pseudoElement}`
+
+const buildPreviewRule = (selector: string, styles: Record<string, string>) => {
+  const declarations = Object.entries(styles)
+    .map(
+      ([key, value]) =>
+        `${key}: ${convertViewportUnitsToEmulatedViewportUnits(value)} !important;`,
+    )
+    .join('\n')
+  return `${selector} {\n    ${declarations}\n    transition: none !important;\n  }`
+}
+
+const buildPerNodePreviewCss = (
+  perNodeStyles: Record<string, Record<string, string>>,
+  pseudoElement: string,
+) =>
+  Object.entries(perNodeStyles)
+    .map(([nodeId, nodeStyles]) =>
+      buildPreviewRule(buildNodeSelector(nodeId, pseudoElement), nodeStyles),
+    )
+    .join('\n')
+
+const buildSharedPreviewCss = (
+  targetIds: readonly string[],
+  styles: Record<string, string>,
+  pseudoElement: string,
+) => {
+  const selectors = targetIds
+    .map((nodeId) => buildNodeSelector(nodeId, pseudoElement))
+    .join(', ')
+  return buildPreviewRule(selectors, styles)
+}
+
 export const applyPreviewStyle = (options: {
   data: {
     styles: Record<string, string> | null
+    perNodeStyles?: Record<string, Record<string, string>> | null
     theme?: {
       key: string
       value: Theme
     }
   }
-  selectedNodeId: string | null
+  selectedNodeId?: string | null
+  selectedNodeIds?: readonly string[]
   component: Component | null
   styleVariantSelection: { nodeId: string; styleVariantIndex: number } | null
   syncOverlayRects: () => void
 }) => {
-  const { styles: previewStyleStyles, theme } = options.data
+  const { styles: previewStyleStyles, perNodeStyles, theme } = options.data
   // Update or create a new style tag and set the given styles with important priority
   let styleElement = document.head.querySelector(SELECTOR_SELECTED_NODE_STYLES)
 
+  const hasPerNodeStyles =
+    Boolean(perNodeStyles) && Object.keys(perNodeStyles ?? {}).length > 0
+
   // Cleanup when null or empty styles are sent
   if (
-    !previewStyleStyles ||
-    (!theme && Object.keys(previewStyleStyles).length === 0)
+    !hasPerNodeStyles &&
+    (!previewStyleStyles ||
+      (!theme && Object.keys(previewStyleStyles).length === 0))
   ) {
     styleElement?.remove()
     options.syncOverlayRects()
@@ -95,7 +135,7 @@ export const applyPreviewStyle = (options: {
 
   // If theme property preview, then override happens at root level and with reasonable specificity.
   // Otherwise, force (!important) the style directly on the element.
-  if (theme) {
+  if (theme && previewStyleStyles) {
     theme.value.propertyDefinitions = Object.fromEntries(
       Object.entries(theme.value.propertyDefinitions ?? {})
         .filter(([key, val]) => isDefined(val) && previewStyleStyles[key])
@@ -114,17 +154,32 @@ export const applyPreviewStyle = (options: {
     if (styleElement.textContent !== newCss) {
       styleElement.textContent = newCss
     }
-  } else {
-    const previewStyles = Object.entries(previewStyleStyles)
-      .map(
-        ([key, value]) =>
-          `${key}: ${convertViewportUnitsToEmulatedViewportUnits(value)} !important;`,
-      )
-      .join('\n')
-    const newCss = `[${DATA_ATTR_ID}="${options.selectedNodeId}"]${pseudoElement}, [${DATA_ATTR_ID}="${options.selectedNodeId}"] ~ [${DATA_ATTR_ID}^="${options.selectedNodeId}("]${pseudoElement} {
-    ${previewStyles}
-    transition: none !important;
-  }`
+  } else if (hasPerNodeStyles && perNodeStyles) {
+    // Per-node preview styles (e.g. multi-select transforms/resizing where each
+    // selected node receives its own CSS declarations).
+    const newCss = buildPerNodePreviewCss(perNodeStyles, pseudoElement)
+    if (styleElement.textContent !== newCss) {
+      styleElement.textContent = newCss
+    }
+  } else if (previewStyleStyles) {
+    // Shared preview styles applied identically to all currently selected nodes
+    // and their repeat siblings.
+    const targetIds =
+      options.selectedNodeIds && options.selectedNodeIds.length > 0
+        ? options.selectedNodeIds
+        : options.selectedNodeId
+          ? [options.selectedNodeId]
+          : []
+    if (targetIds.length === 0) {
+      styleElement.remove()
+      options.syncOverlayRects()
+      return
+    }
+    const newCss = buildSharedPreviewCss(
+      targetIds,
+      previewStyleStyles,
+      pseudoElement,
+    )
     if (styleElement.textContent !== newCss) {
       styleElement.textContent = newCss
     }

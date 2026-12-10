@@ -3,44 +3,115 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import {
+  buildRuntimeReleaseManifest,
+  getContentType,
   getR2UploadTargets,
   IMMUTABLE_CACHE_CONTROL,
   isValidReleaseVersion,
   JSON_CONTENT_TYPE,
   LATEST_CACHE_CONTROL,
   RELEASE_ASSETS,
+  RUNTIME_COMPATIBILITY_DATE,
+  RUNTIME_MANIFEST_FILENAME,
+  RUNTIME_RELEASE_ASSETS,
+  RUNTIME_STATIC_ASSETS,
   uploadFileToR2,
   uploadReleaseAssetsToR2,
 } from './uploadReleaseAssetsToR2'
 
 describe('uploadReleaseAssetsToR2', () => {
   describe('isValidReleaseVersion', () => {
-    test('accepts valid version formats', () => {
-      expect(isValidReleaseVersion('latest')).toBe(true)
-      expect(isValidReleaseVersion('1.0.0')).toBe(true)
-      expect(isValidReleaseVersion('v1.0.0')).toBe(true)
-      expect(isValidReleaseVersion('2.0.21')).toBe(true)
-      expect(isValidReleaseVersion('v2.0.21')).toBe(true)
-      expect(isValidReleaseVersion('1.2.3.4')).toBe(true)
-      expect(isValidReleaseVersion('543c325')).toBe(true) // 7-char git sha
-      expect(
-        isValidReleaseVersion('543c325441ef328c7f8f4ffb2e20d5cc9a0edf66'),
-      ).toBe(true) // 40-char git sha
-    })
-
-    test('rejects invalid version formats', () => {
-      expect(isValidReleaseVersion('')).toBe(false)
-      expect(isValidReleaseVersion('   ')).toBe(false)
-      expect(isValidReleaseVersion('invalid')).toBe(false)
-      expect(isValidReleaseVersion('1.2.3.alpha')).toBe(false)
-      expect(isValidReleaseVersion('123')).toBe(false) // not latest, no dot, too short for sha
-      expect(isValidReleaseVersion('123456')).toBe(false) // 6 chars (sha requires >= 7)
+    test('validates version formats', () => {
+      expect({
+        latest: isValidReleaseVersion('latest'),
+        semver: isValidReleaseVersion('1.0.0'),
+        vSemver: isValidReleaseVersion('v1.0.0'),
+        patch: isValidReleaseVersion('2.0.21'),
+        vPatch: isValidReleaseVersion('v2.0.21'),
+        fourPart: isValidReleaseVersion('1.2.3.4'),
+        shortSha: isValidReleaseVersion('543c325'),
+        fullSha: isValidReleaseVersion(
+          '543c325441ef328c7f8f4ffb2e20d5cc9a0edf66',
+        ),
+        empty: isValidReleaseVersion(''),
+        whitespace: isValidReleaseVersion('   '),
+        invalidWord: isValidReleaseVersion('invalid'),
+        alpha: isValidReleaseVersion('1.2.3.alpha'),
+        shortNumber: isValidReleaseVersion('123'),
+        tooShortSha: isValidReleaseVersion('123456'),
+      }).toEqual({
+        latest: true,
+        semver: true,
+        vSemver: true,
+        patch: true,
+        vPatch: true,
+        fourPart: true,
+        shortSha: true,
+        fullSha: true,
+        empty: false,
+        whitespace: false,
+        invalidWord: false,
+        alpha: false,
+        shortNumber: false,
+        tooShortSha: false,
+      })
     })
   })
+
+  describe('getContentType', () => {
+    test('returns expected MIME types for release assets', () => {
+      expect({
+        json: getContentType('manifest.json'),
+        js: getContentType('page.main.esm.js'),
+        mjs: getContentType('worker.mjs'),
+        css: getContentType('reset.css'),
+        jsMap: getContentType('page.main.esm.js.map'),
+        cssMap: getContentType('reset.css.map'),
+        unknown: getContentType('archive.bin'),
+      }).toEqual({
+        json: 'application/json',
+        js: 'application/javascript',
+        mjs: 'application/javascript',
+        css: 'text/css',
+        jsMap: 'application/json',
+        cssMap: 'application/json',
+        unknown: 'application/octet-stream',
+      })
+    })
+  })
+
+  describe('buildRuntimeReleaseManifest', () => {
+    test('builds the R2 runtime manifest for a release version', () => {
+      expect(buildRuntimeReleaseManifest('3.1.0')).toEqual({
+        schemaVersion: 1,
+        runtimeVersion: '3.1.0',
+        compatibilityDate: RUNTIME_COMPATIBILITY_DATE,
+        compatibilityFlags: [],
+        production: {
+          backend: 'backend.esm.js',
+          staticAssets: [...RUNTIME_STATIC_ASSETS],
+          projectArtifacts: [
+            'project',
+            'routes',
+            'components',
+            'styles',
+            'customCode',
+            'pageComponentsJson',
+          ],
+        },
+        preview: {
+          backend: 'preview.backend.esm.js',
+          staticAssets: [...RUNTIME_STATIC_ASSETS],
+        },
+      })
+    })
+  })
+
   describe('getR2UploadTargets', () => {
-    test('generates version and latest targets for each release asset with default options', () => {
-      const targets = getR2UploadTargets('1.2.3', { distDir: '/fake/dist' })
-      expect(targets).toHaveLength(RELEASE_ASSETS.length * 2)
+    test('generates version and latest targets for editor and runtime assets', () => {
+      const targets = getR2UploadTargets('1.2.3', {
+        distDir: '/fake/dist',
+      })
 
       expect(targets).toEqual([
         {
@@ -79,45 +150,172 @@ describe('uploadReleaseAssetsToR2', () => {
           contentType: JSON_CONTENT_TYPE,
           cacheControl: LATEST_CACHE_CONTROL,
         },
+        {
+          filePath: '/fake/dist/backend.esm.js',
+          destination: 'public/runtime/1.2.3/backend.esm.js',
+          contentType: 'application/javascript',
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/backend.esm.js',
+          destination: 'public/runtime/latest/backend.esm.js',
+          contentType: 'application/javascript',
+          cacheControl: LATEST_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/backend.esm.js.map',
+          destination: 'public/runtime/1.2.3/backend.esm.js.map',
+          contentType: JSON_CONTENT_TYPE,
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/backend.esm.js.map',
+          destination: 'public/runtime/latest/backend.esm.js.map',
+          contentType: JSON_CONTENT_TYPE,
+          cacheControl: LATEST_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/preview.backend.esm.js',
+          destination: 'public/runtime/1.2.3/preview.backend.esm.js',
+          contentType: 'application/javascript',
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/preview.backend.esm.js',
+          destination: 'public/runtime/latest/preview.backend.esm.js',
+          contentType: 'application/javascript',
+          cacheControl: LATEST_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/preview.backend.esm.js.map',
+          destination: 'public/runtime/1.2.3/preview.backend.esm.js.map',
+          contentType: JSON_CONTENT_TYPE,
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/preview.backend.esm.js.map',
+          destination: 'public/runtime/latest/preview.backend.esm.js.map',
+          contentType: JSON_CONTENT_TYPE,
+          cacheControl: LATEST_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/reset.css',
+          destination: 'public/runtime/1.2.3/reset.css',
+          contentType: 'text/css',
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/reset.css',
+          destination: 'public/runtime/latest/reset.css',
+          contentType: 'text/css',
+          cacheControl: LATEST_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/reset.css.map',
+          destination: 'public/runtime/1.2.3/reset.css.map',
+          contentType: JSON_CONTENT_TYPE,
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/reset.css.map',
+          destination: 'public/runtime/latest/reset.css.map',
+          contentType: JSON_CONTENT_TYPE,
+          cacheControl: LATEST_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/page.main.esm.js',
+          destination: 'public/runtime/1.2.3/page.main.esm.js',
+          contentType: 'application/javascript',
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/page.main.esm.js',
+          destination: 'public/runtime/latest/page.main.esm.js',
+          contentType: 'application/javascript',
+          cacheControl: LATEST_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/page.main.esm.js.map',
+          destination: 'public/runtime/1.2.3/page.main.esm.js.map',
+          contentType: JSON_CONTENT_TYPE,
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/page.main.esm.js.map',
+          destination: 'public/runtime/latest/page.main.esm.js.map',
+          contentType: JSON_CONTENT_TYPE,
+          cacheControl: LATEST_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/custom-element.main.esm.js',
+          destination: 'public/runtime/1.2.3/custom-element.main.esm.js',
+          contentType: 'application/javascript',
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/custom-element.main.esm.js',
+          destination: 'public/runtime/latest/custom-element.main.esm.js',
+          contentType: 'application/javascript',
+          cacheControl: LATEST_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/custom-element.main.esm.js.map',
+          destination: 'public/runtime/1.2.3/custom-element.main.esm.js.map',
+          contentType: JSON_CONTENT_TYPE,
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
+        {
+          filePath: '/fake/dist/custom-element.main.esm.js.map',
+          destination: 'public/runtime/latest/custom-element.main.esm.js.map',
+          contentType: JSON_CONTENT_TYPE,
+          cacheControl: LATEST_CACHE_CONTROL,
+        },
       ])
     })
 
-    test('supports custom bucket and prefix', () => {
+    test('supports custom bucket', () => {
       const targets = getR2UploadTargets('2.0.0', {
         bucket: 'my-assets',
-        prefix: 'custom-prefix',
         distDir: '/custom/dist',
       })
 
-      expect(targets[0]).toEqual({
-        filePath: '/custom/dist/elements.json',
-        destination: 'my-assets/custom-prefix/2.0.0/elements.json',
-        contentType: JSON_CONTENT_TYPE,
-        cacheControl: IMMUTABLE_CACHE_CONTROL,
-      })
-      expect(targets[1]).toEqual({
-        filePath: '/custom/dist/elements.json',
-        destination: 'my-assets/custom-prefix/latest/elements.json',
-        contentType: JSON_CONTENT_TYPE,
-        cacheControl: LATEST_CACHE_CONTROL,
+      expect({
+        totalTargets: targets.length,
+        firstEditor: targets[0],
+        firstRuntime: targets[RELEASE_ASSETS.length * 2],
+      }).toEqual({
+        totalTargets:
+          (RELEASE_ASSETS.length + RUNTIME_RELEASE_ASSETS.length) * 2,
+        firstEditor: {
+          filePath: '/custom/dist/elements.json',
+          destination: 'my-assets/editor/2.0.0/elements.json',
+          contentType: JSON_CONTENT_TYPE,
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
+        firstRuntime: {
+          filePath: '/custom/dist/backend.esm.js',
+          destination: 'my-assets/runtime/2.0.0/backend.esm.js',
+          contentType: 'application/javascript',
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        },
       })
     })
   })
 
   describe('uploadFileToR2', () => {
     test('invokes wrangler with expected arguments including content-type and cache-control', () => {
-      let executedCommand: {
+      const executedCommands: Array<{
         command: string
         args: string[]
-        options?: { stdio: 'inherit' }
-      } | null = null
+        options: { stdio: 'inherit' }
+      }> = []
 
       const mockExec = (
         command: string,
         args: string[],
         options: { stdio: 'inherit' },
       ) => {
-        executedCommand = { command, args, options }
+        executedCommands.push({ command, args, options })
         return { status: 0 }
       }
 
@@ -131,22 +329,22 @@ describe('uploadReleaseAssetsToR2', () => {
         },
       )
 
-      expect(executedCommand).not.toBeNull()
-      const captured = executedCommand as {
-        command: string
-        args: string[]
-      } | null
-      expect(captured?.command).toBe('bunx')
-      expect(captured?.args).toEqual([
-        'wrangler',
-        'r2',
-        'object',
-        'put',
-        'public/editor/latest/elements.json',
-        '--file=/path/to/elements.json',
-        '--remote',
-        '--content-type=application/json',
-        '--cache-control=public, max-age=21600',
+      expect(executedCommands).toEqual([
+        {
+          command: 'bunx',
+          args: [
+            'wrangler',
+            'r2',
+            'object',
+            'put',
+            'public/editor/latest/elements.json',
+            '--file=/path/to/elements.json',
+            '--remote',
+            '--content-type=application/json',
+            '--cache-control=public, max-age=21600',
+          ],
+          options: { stdio: 'inherit' },
+        },
       ])
     })
 
@@ -175,60 +373,99 @@ describe('uploadReleaseAssetsToR2', () => {
       )
     })
 
-    test('throws if an asset file is missing in dist directory', () => {
-      const emptyTmpDir = fs.mkdtempSync(
-        path.join(os.tmpdir(), 'r2-upload-test-empty-'),
+    test('throws if an editor or runtime asset file is missing in dist directory', () => {
+      const tmpDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'r2-upload-test-missing-'),
       )
-      try {
-        expect(() =>
-          uploadReleaseAssetsToR2('1.0.0', { distDir: emptyTmpDir }),
-        ).toThrow('Asset file not found')
-      } finally {
-        fs.rmSync(emptyTmpDir, { recursive: true, force: true })
-      }
-    })
-
-    test('uploads all assets to versioned and latest paths when files exist', () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'r2-upload-test-'))
       try {
         for (const file of RELEASE_ASSETS) {
           fs.writeFileSync(path.join(tmpDir, file), '{}')
         }
+        expect(() =>
+          uploadReleaseAssetsToR2('3.1.0', { distDir: tmpDir }),
+        ).toThrow(
+          `Asset file not found: ${path.join(tmpDir, 'backend.esm.js')}`,
+        )
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true })
+      }
+    })
+
+    test('uploads editor assets, runtime assets, and R2-only manifest.json last without writing manifest into distDir', () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'r2-upload-test-'))
+      try {
+        for (const file of [...RELEASE_ASSETS, ...RUNTIME_RELEASE_ASSETS]) {
+          fs.writeFileSync(path.join(tmpDir, file), `content:${file}`)
+        }
 
         const uploaded: Array<{
           destination: string
-          filePath: string
-          metadata?: { contentType?: string; cacheControl?: string }
+          contentType?: string
+          cacheControl?: string
         }> = []
+        let uploadedManifestContent = ''
+        let tempManifestPath = ''
+
         const mockUploader = (
           destination: string,
           filePath: string,
           metadata?: { contentType?: string; cacheControl?: string },
         ) => {
-          uploaded.push({ destination, filePath, metadata })
+          uploaded.push({
+            destination,
+            contentType: metadata?.contentType,
+            cacheControl: metadata?.cacheControl,
+          })
+          if (destination.endsWith('/manifest.json')) {
+            tempManifestPath = filePath
+            uploadedManifestContent = fs.readFileSync(filePath, 'utf8')
+          }
         }
 
-        uploadReleaseAssetsToR2('1.0.0', {
+        uploadReleaseAssetsToR2('3.1.0', {
           distDir: tmpDir,
           uploader: mockUploader,
         })
 
-        expect(uploaded).toHaveLength(RELEASE_ASSETS.length * 2)
-        expect(uploaded.map((u) => u.destination)).toEqual([
-          'public/editor/1.0.0/elements.json',
-          'public/editor/latest/elements.json',
-          'public/editor/1.0.0/interfaces.json',
-          'public/editor/latest/interfaces.json',
-          'public/editor/1.0.0/css-property-keywords.json',
-          'public/editor/latest/css-property-keywords.json',
-        ])
-        expect(uploaded[0].metadata).toEqual({
-          contentType: 'application/json',
-          cacheControl: 'public, max-age=31536000, immutable',
-        })
-        expect(uploaded[1].metadata).toEqual({
-          contentType: 'application/json',
-          cacheControl: 'public, max-age=21600',
+        expect({
+          totalUploads: uploaded.length,
+          firstTwo: uploaded.slice(0, 2),
+          lastTwo: uploaded.slice(-2),
+          parsedManifest: JSON.parse(uploadedManifestContent),
+          manifestExistsInDist: fs.existsSync(
+            path.join(tmpDir, RUNTIME_MANIFEST_FILENAME),
+          ),
+          tempManifestCleanedUp: fs.existsSync(tempManifestPath),
+        }).toEqual({
+          totalUploads:
+            (RELEASE_ASSETS.length + RUNTIME_RELEASE_ASSETS.length + 1) * 2,
+          firstTwo: [
+            {
+              destination: 'public/editor/3.1.0/elements.json',
+              contentType: 'application/json',
+              cacheControl: IMMUTABLE_CACHE_CONTROL,
+            },
+            {
+              destination: 'public/editor/latest/elements.json',
+              contentType: 'application/json',
+              cacheControl: LATEST_CACHE_CONTROL,
+            },
+          ],
+          lastTwo: [
+            {
+              destination: 'public/runtime/3.1.0/manifest.json',
+              contentType: 'application/json',
+              cacheControl: IMMUTABLE_CACHE_CONTROL,
+            },
+            {
+              destination: 'public/runtime/latest/manifest.json',
+              contentType: 'application/json',
+              cacheControl: LATEST_CACHE_CONTROL,
+            },
+          ],
+          parsedManifest: buildRuntimeReleaseManifest('3.1.0'),
+          manifestExistsInDist: false,
+          tempManifestCleanedUp: false,
         })
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true })

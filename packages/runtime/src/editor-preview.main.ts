@@ -62,7 +62,11 @@ import {
 import { env, registerActions, registerFormulas } from './editor/global'
 import { introspectApiRequest } from './editor/graphql'
 import { insertHeadTags } from './editor/head'
-import { cancelHoverInsert, dragInsertMove } from './editor/helpers'
+import {
+  cancelHoverInsert,
+  dragInsertMove,
+  isMultiDrag,
+} from './editor/helpers'
 import {
   handleInsertEnded,
   handleInsertMouseMove,
@@ -70,8 +74,9 @@ import {
 } from './editor/insert/insertHandlers'
 import { initKeyListeners } from './editor/keyboard'
 import { updateComponentLinks } from './editor/links'
-import { markSelectedElement } from './editor/markSelectedElement'
-import { getRectData } from './editor/overlay'
+import { markSelectedElements } from './editor/markSelectedElement'
+import { getNodesInMarqueeRect } from './editor/marquee'
+import { getRectData, getSelectionRectsData } from './editor/overlay'
 import { postMessageToEditor } from './editor/postMessageToEditor'
 import { applyPreviewResources } from './editor/previewResources'
 import {
@@ -87,6 +92,11 @@ import {
 import { handleRenderError } from './editor/renderError'
 import { requestResizeCanvas, resizeCanvas } from './editor/resizeCanvas'
 import { captureScreenshot } from './editor/screenshot'
+import {
+  areSelectedNodeIdsEqual,
+  getSingleSelectedNodeId,
+  normalizeSelectedNodeIds,
+} from './editor/selection'
 import { createSnapTargetsController } from './editor/snap-targets/snapTargets'
 import {
   getScrollStateRestorer,
@@ -106,6 +116,7 @@ import type {
   DragInsertState,
   EditorMode,
   NordcraftPreviewEvent,
+  Point,
   PointerState,
   SelectionState,
 } from './editor/types'
@@ -210,7 +221,7 @@ export const createRoot = (
     lastPressTime: 0,
     pressCount: 0,
   }
-  let selectedNodeId: string | null = null
+  let selectedNodeIds: string[] = []
   let highlightedNodeId: string | null = null
   let exactHighlightedNodeId: string | null = null
   let styleVariantSelection: {
@@ -223,7 +234,19 @@ export const createRoot = (
   let animationState: AnimationState | null = null
   let altKey = false
   let metaKey = false
+  let shiftKey = false
+  let lastMouseDownPoint: Point | null = null
   let clearPreviewStyleTimeout: ReturnType<typeof setTimeout> | undefined
+  let isLiveGapPreview = false
+  let pendingPreviewStyle: {
+    styles: Record<string, string> | null
+    perNodeStyles?: Record<string, Record<string, string>> | null
+    theme?: {
+      key: string
+      value: Theme
+    }
+  } | null = null
+  let pendingPreviewMicrotask = false
   let previewStateOverrides: PreviewStateOverrides | null | undefined = null
   const snapTargets = createSnapTargetsController()
 
@@ -244,20 +267,15 @@ export const createRoot = (
   }
   setupDataSignalSubscribers()
 
-  const handleApplyPreviewStyle = (data: {
-    styles: Record<string, string> | null
-    theme?: {
-      key: string
-      value: Theme
+  const getSelectedDOMNodes = () => {
+    const nodes: Element[] = []
+    for (const id of selectedNodeIds) {
+      const el = getDOMNodeFromNodeId(id)
+      if (el) {
+        nodes.push(el)
+      }
     }
-  }) => {
-    applyPreviewStyle({
-      data,
-      selectedNodeId,
-      component,
-      styleVariantSelection,
-      syncOverlayRects: requestSyncOverlayRects,
-    })
+    return nodes
   }
 
   const handleApplyPreviewState = (
@@ -266,7 +284,7 @@ export const createRoot = (
     previewStateOverrides = overrides
     applyPreviewState({
       overrides,
-      component: getCurrentComponent(component, selectedNodeId, mode),
+      component: getCurrentComponent(component, selectedNodeIds, mode),
       components: getAllComponents(),
       dataSignal,
       ctx,
@@ -278,15 +296,16 @@ export const createRoot = (
   }
 
   const handleUpdateSelectedStyleVariant = (variantIndex: number | null) => {
+    const singleSelectedNodeId = getSingleSelectedNodeId(selectedNodeIds)
     styleVariantSelection = updateSelectedStyleVariant({
       variantIndex,
-      selectedNodeId,
+      selectedNodeId: singleSelectedNodeId,
       component,
       dataSignal,
       ctx,
       env,
       getCurrentComponent: () =>
-        getCurrentComponent(component, selectedNodeId, mode),
+        getCurrentComponent(component, selectedNodeIds, mode),
       reportFormulaEvaluation,
       currentSelection: styleVariantSelection,
     })
@@ -357,7 +376,7 @@ export const createRoot = (
             highlightedNodeId = null
             markHighlightedTextNode({
               highlightedNodeId: null,
-              selectedNodeId: null,
+              selectedNodeIds: [],
               mode,
             })
             // Re-subscribe all dataSignal subscribers
@@ -408,7 +427,7 @@ export const createRoot = (
           // If update() didn't remove preview styles (e.g. nodes didn't change), clean them up now
           document.head.querySelector(SELECTOR_SELECTED_NODE_STYLES)?.remove()
 
-          if (selectedNodeId) {
+          if (getSingleSelectedNodeId(selectedNodeIds)) {
             if (styleVariantSelection) {
               handleUpdateSelectedStyleVariant(
                 styleVariantSelection.styleVariantIndex,
@@ -483,14 +502,14 @@ export const createRoot = (
           mode = message.data.mode
           document.body.setAttribute(DATA_ATTR_MODE, message.data.mode)
           updateConditionalElements({
-            selectedNodeId,
+            selectedNodeIds,
             component,
             mode,
             showSignal,
           })
           markHighlightedTextNode({
             highlightedNodeId,
-            selectedNodeId,
+            selectedNodeIds,
             mode,
           })
           window.dispatchEvent(new CustomEvent('selected-node-changed'))
@@ -498,39 +517,44 @@ export const createRoot = (
           break
         }
         case 'selection': {
-          if (selectedNodeId !== message.data.selectedNodeId) {
+          const nextSelectedNodeIds = normalizeSelectedNodeIds(message.data)
+          if (!areSelectedNodeIdsEqual(selectedNodeIds, nextSelectedNodeIds)) {
             snapTargets.stop()
             if (clearPreviewStyleTimeout) {
               clearTimeout(clearPreviewStyleTimeout)
               clearPreviewStyleTimeout = undefined
             }
+            pendingPreviewStyle = null
             document.head.querySelector(SELECTOR_SELECTED_NODE_STYLES)?.remove()
-            selectedNodeId = message.data.selectedNodeId ?? null
+            selectedNodeIds = nextSelectedNodeIds
             window.dispatchEvent(new CustomEvent('selected-node-changed'))
             clearSelectedStyleVariant(styleVariantSelection)
             styleVariantSelection = null
 
             updateConditionalElements({
-              selectedNodeId,
+              selectedNodeIds,
               component,
               mode,
               showSignal,
             })
 
-            const node = getDOMNodeFromNodeId(selectedNodeId)
-            markSelectedElement(node)
+            markSelectedElements(getSelectedDOMNodes())
             markHighlightedTextNode({
               highlightedNodeId,
-              selectedNodeId,
+              selectedNodeIds,
               mode,
             })
+            const singleSelectedNodeId =
+              getSingleSelectedNodeId(selectedNodeIds)
+            const singleNode = getDOMNodeFromNodeId(singleSelectedNodeId)
             if (
-              node &&
-              node instanceof HTMLElement &&
-              node.getAttribute(DATA_ATTR_NODE_TYPE) === DATA_NODE_TYPE_TEXT
+              singleNode &&
+              singleNode instanceof HTMLElement &&
+              singleNode.getAttribute(DATA_ATTR_NODE_TYPE) ===
+                DATA_NODE_TYPE_TEXT
             ) {
               requestAnimationFrame(() => {
-                handleTextNodeSelection(node, {
+                handleTextNodeSelection(singleNode, {
                   onInput: () => {
                     requestSyncOverlayRects()
                   },
@@ -548,7 +572,7 @@ export const createRoot = (
           exactHighlightedNodeId = message.data.highlightedNodeId
           markHighlightedTextNode({
             highlightedNodeId: message.data.highlightedNodeId,
-            selectedNodeId,
+            selectedNodeIds,
             mode,
           })
           requestSyncOverlayRects()
@@ -556,7 +580,10 @@ export const createRoot = (
         }
         case 'mousedown': {
           const { x, y } = message.data
-          const node = getDOMNodeFromNodeId(selectedNodeId)
+          lastMouseDownPoint = { x, y }
+          const node = getDOMNodeFromNodeId(
+            getSingleSelectedNodeId(selectedNodeIds),
+          )
 
           if (
             node &&
@@ -607,20 +634,24 @@ export const createRoot = (
           if (dragState && !dragState.destroying) {
             handleDragMouseMove(message.data, dragState, metaKey)
             const hovered = dragState
-            trackHoverTarget(
-              hovered,
-              (next) => {
-                if (dragState === hovered && next) {
-                  dragState = next
-                }
-              },
-              { metaKey },
-            )
+            if (!hovered.multiDragElements) {
+              trackHoverTarget(
+                hovered,
+                (next) => {
+                  if (dragState === hovered && next) {
+                    dragState = next
+                  }
+                },
+                { metaKey },
+              )
+            }
             requestSyncOverlayRects()
             return
           }
 
-          const node = getDOMNodeFromNodeId(selectedNodeId)
+          const node = getDOMNodeFromNodeId(
+            getSingleSelectedNodeId(selectedNodeIds),
+          )
           if (
             node &&
             node instanceof HTMLElement &&
@@ -647,16 +678,17 @@ export const createRoot = (
             event: message.data,
             mode,
             component,
-            selectedNodeId,
+            selectedNodeIds,
             highlightedNodeId,
             exactHighlightedNodeId,
             metaKey,
+            shiftKey,
             onHighlight: (newHighlightedNodeId) => {
               highlightedNodeId = stripNodeIdRepeatIndices(newHighlightedNodeId)
               exactHighlightedNodeId = newHighlightedNodeId
               markHighlightedTextNode({
                 highlightedNodeId: newHighlightedNodeId,
-                selectedNodeId,
+                selectedNodeIds,
                 mode,
               })
               requestSyncOverlayRects()
@@ -745,11 +777,15 @@ export const createRoot = (
           }
           break
         }
-        case 'drag-started':
+        case 'drag-started': {
+          if (selectedNodeIds.length === 0) {
+            break
+          }
           // A new drag supersedes any pending hover-to-insert restart.
           cancelHoverInsert(dragState)
-          dragState = handleDragStarted(message.data, selectedNodeId, altKey)
+          dragState = handleDragStarted(message.data, selectedNodeIds, altKey)
           break
+        }
         case 'drag-ended':
           snapTargets.stop()
           if (dragState) {
@@ -800,6 +836,9 @@ export const createRoot = (
             )
           }
           altKey = message.data.altKey
+          if (typeof message.data.shiftKey === 'boolean') {
+            shiftKey = message.data.shiftKey
+          }
           if (message.data.metaKey !== metaKey) {
             metaKey = message.data.metaKey
             // CMD toggles home-container eligibility: invalidate cached areas
@@ -808,11 +847,12 @@ export const createRoot = (
               if (state && !state.destroying) {
                 state.insertAreas = undefined
                 if (state.mode === 'insert') {
-                  const exclude =
-                    state.action === 'insert' ||
-                    metaKey ||
-                    state.isSoleChildDrag ||
-                    Boolean(state.copy)
+                  const exclude = isMultiDrag(state)
+                    ? state.multiDragElements
+                    : state.action === 'insert' ||
+                        metaKey ||
+                        state.isSoleChildDrag ||
+                        Boolean(state.copy)
                       ? [state.element]
                       : [state.element, state.initialContainer]
                   dragInsertMove(state.action, state, exclude)
@@ -834,13 +874,17 @@ export const createRoot = (
           }
           break
 
-        case 'get_computed_style':
-          handleGetComputedStyle(
-            selectedNodeId,
-            message.data.styles,
-            animationState,
-          )
+        case 'get_computed_style': {
+          const singleSelectedNodeId = getSingleSelectedNodeId(selectedNodeIds)
+          if (singleSelectedNodeId) {
+            handleGetComputedStyle(
+              singleSelectedNodeId,
+              message.data.styles,
+              animationState,
+            )
+          }
           break
+        }
 
         case 'set_timeline_keyframes':
           handleSetTimelineKeyframes(
@@ -850,9 +894,10 @@ export const createRoot = (
           break
 
         case 'set_timeline_time': {
+          const singleSelectedNodeId = getSingleSelectedNodeId(selectedNodeIds)
           animationState = handleSetTimelineTime({
             data: message.data,
-            selectedNodeId,
+            selectedNodeId: singleSelectedNodeId,
             currentAnimationState: animationState,
             update,
             syncOverlayRects: requestSyncOverlayRects,
@@ -861,12 +906,22 @@ export const createRoot = (
         }
         case 'preview_style': {
           const previewData = message.data
-          const { styles: previewStyleStyles, theme } = previewData
+          const {
+            styles: previewStyleStyles,
+            perNodeStyles,
+            theme,
+          } = previewData
+          const hasPerNode =
+            Boolean(perNodeStyles) &&
+            Object.keys(perNodeStyles ?? {}).length > 0
           const isEmpty =
-            !previewStyleStyles ||
-            (!theme && Object.keys(previewStyleStyles).length === 0)
+            !hasPerNode &&
+            (!previewStyleStyles ||
+              (!theme && Object.keys(previewStyleStyles).length === 0))
 
           if (isEmpty) {
+            pendingPreviewStyle = null
+            isLiveGapPreview = false
             if (clearPreviewStyleTimeout) {
               clearTimeout(clearPreviewStyleTimeout)
             }
@@ -875,7 +930,13 @@ export const createRoot = (
             // between the preview style clearing and the component updating.
             clearPreviewStyleTimeout = setTimeout(() => {
               clearPreviewStyleTimeout = undefined
-              handleApplyPreviewStyle(previewData)
+              applyPreviewStyle({
+                data: previewData,
+                selectedNodeIds,
+                component,
+                styleVariantSelection,
+                syncOverlayRects: requestSyncOverlayRects,
+              })
             }, 100)
             break
           }
@@ -884,7 +945,41 @@ export const createRoot = (
             clearTimeout(clearPreviewStyleTimeout)
             clearPreviewStyleTimeout = undefined
           }
-          handleApplyPreviewStyle(previewData)
+          const hasGapKey = (styles?: Record<string, string> | null) =>
+            Boolean(
+              styles &&
+              ('gap' in styles ||
+                'row-gap' in styles ||
+                'column-gap' in styles),
+            )
+          isLiveGapPreview =
+            hasGapKey(previewStyleStyles) ||
+            Boolean(
+              perNodeStyles &&
+              Object.values(perNodeStyles).some((s) => hasGapKey(s)),
+            )
+          // Coalesce same-tick bursts via microtask so the element and its
+          // selectionRect update in the EXACT same animation frame (0-frame lag).
+          // The parent editor already throttles preview_style to 1/frame via rAF.
+          pendingPreviewStyle = previewData
+          if (!pendingPreviewMicrotask) {
+            pendingPreviewMicrotask = true
+            queueMicrotask(() => {
+              pendingPreviewMicrotask = false
+              if (pendingPreviewStyle) {
+                const nextPreview = pendingPreviewStyle
+                pendingPreviewStyle = null
+                applyPreviewStyle({
+                  data: nextPreview,
+                  selectedNodeIds,
+                  component,
+                  styleVariantSelection,
+                  syncOverlayRects,
+                })
+                postMessageToEditor({ type: 'previewAck' })
+              }
+            })
+          }
           break
         }
         case 'preview_resources': {
@@ -929,6 +1024,29 @@ export const createRoot = (
                 )
               }
             },
+          })
+          break
+        }
+        case 'marquee_select': {
+          if (mode === 'test' || !component) {
+            break
+          }
+          const matchedNodeIds = getNodesInMarqueeRect({
+            rect: message.data.rect,
+            component,
+            fallbackPoint: message.data.final
+              ? (message.data.origin ??
+                lastMouseDownPoint ?? {
+                  x: message.data.rect.left,
+                  y: message.data.rect.top,
+                })
+              : undefined,
+            intersect: Boolean(message.data.intersect || metaKey),
+          })
+          postMessageToEditor({
+            type: 'marqueeSelection',
+            selectedNodeIds: matchedNodeIds,
+            final: message.data.final,
           })
           break
         }
@@ -977,6 +1095,36 @@ export const createRoot = (
   resizeObserver.observe(domNode)
   requestResizeCanvas(resizeCanvasOptions)
 
+  // Track modifier keys directly on the iframe window so Shift/Meta/Alt state
+  // stays accurate even when focus is inside the preview iframe (not just when
+  // forwarded from the parent editor), and reset them if focus or visibility is
+  // lost so modifiers never get stuck.
+  window.addEventListener('keydown', (e) => {
+    altKey = e.altKey
+    metaKey = e.metaKey || e.ctrlKey
+    shiftKey = e.shiftKey
+  })
+
+  window.addEventListener('keyup', (e) => {
+    altKey = e.altKey
+    metaKey = e.metaKey || e.ctrlKey
+    shiftKey = e.shiftKey
+  })
+
+  window.addEventListener('blur', () => {
+    metaKey = false
+    altKey = false
+    shiftKey = false
+  })
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      metaKey = false
+      altKey = false
+      shiftKey = false
+    }
+  })
+
   window.addEventListener('beforeunload', () => {
     snapTargets.stop()
     if (clearPreviewStyleTimeout) {
@@ -998,7 +1146,7 @@ export const createRoot = (
   }
 
   const update = ({ forceRerender }: { forceRerender?: boolean } = {}) => {
-    const _component = getCurrentComponent(component, selectedNodeId, mode)
+    const _component = getCurrentComponent(component, selectedNodeIds, mode)
     if (!_component || !components || !packageComponents) {
       return
     }
@@ -1209,10 +1357,10 @@ export const createRoot = (
     scrollStateRestorer((nodeId) =>
       document.querySelector(`[data-id="${nodeId}"]`),
     )
-    markSelectedElement(getDOMNodeFromNodeId(selectedNodeId))
+    markSelectedElements(getSelectedDOMNodes())
     markHighlightedTextNode({
       highlightedNodeId,
-      selectedNodeId,
+      selectedNodeIds,
       mode,
     })
     if (!hasLoadedContent) {
@@ -1311,6 +1459,7 @@ export const createRoot = (
   initWheelListeners(() => mode)
 
   let prevSelectionRect: ReturnType<typeof getRectData>
+  let prevSelectionRects: ReturnType<typeof getSelectionRectsData> = []
   let prevHighlightRect: ReturnType<typeof getRectData>
 
   /**
@@ -1318,19 +1467,34 @@ export const createRoot = (
    * This is called on each frame to account for animations and other changes.
    */
   const syncOverlayRects = () => {
-    const selectionRect = getRectData(getDOMNodeFromNodeId(selectedNodeId))
-    const highlightRect = getRectData(getDOMNodeFromNodeId(highlightedNodeId))
+    const isLivePreview = hasLivePreviewStyle()
+    const selectionRects = getSelectionRectsData(
+      selectedNodeIds.map((nodeId) => ({
+        nodeId,
+        element: getDOMNodeFromNodeId(nodeId),
+      })),
+      { skipRelated: isLivePreview && !isLiveGapPreview },
+    )
+    const selectionRect =
+      selectionRects[selectionRects.length - 1]?.rect ?? null
+    const highlightRect = isLivePreview
+      ? prevHighlightRect
+      : getRectData(getDOMNodeFromNodeId(highlightedNodeId))
 
-    const selectionChanged = !fastDeepEqual(prevSelectionRect, selectionRect)
+    const selectionChanged =
+      !fastDeepEqual(prevSelectionRect, selectionRect) ||
+      !fastDeepEqual(prevSelectionRects, selectionRects)
     const highlightChanged = !fastDeepEqual(prevHighlightRect, highlightRect)
 
     if (selectionChanged || highlightChanged) {
       prevSelectionRect = selectionRect
+      prevSelectionRects = selectionRects
       prevHighlightRect = highlightRect
       if (selectionChanged) {
         postMessageToEditor({
           type: 'selectionRect',
           rect: selectionRect,
+          rects: selectionRects,
         })
       }
       if (highlightChanged) {
@@ -1342,18 +1506,13 @@ export const createRoot = (
     }
   }
 
-  /**
-   * Throttled overlay sync — at most once per animation frame.
-   * Each call cancels the pending frame and schedules a fresh one, so rapid
-   * updates never stack up faster than `getRectData` can be resolved.
-   */
   const requestSyncOverlayRects = () => {
     if (typeof requestAnimationFrame === 'undefined') {
       syncOverlayRects()
       return
     }
     if (pendingOverlayRaf !== null) {
-      cancelAnimationFrame(pendingOverlayRaf)
+      return
     }
     pendingOverlayRaf = requestAnimationFrame(() => {
       pendingOverlayRaf = null
