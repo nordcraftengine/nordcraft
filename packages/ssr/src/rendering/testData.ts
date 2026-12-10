@@ -365,7 +365,7 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
       )
     case 'Fetch':
       return {
-        ...action,
+        ...omitKeys(action, ['arguments']),
         inputs: action.inputs
           ? mapObject(action.inputs, ([key, value]) => [
               key,
@@ -378,17 +378,17 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
             ])
           : action.inputs,
         onSuccess: {
-          ...action.onSuccess,
+          ...omitKeys(action.onSuccess ?? {}, ['trigger']),
           actions: (action.onSuccess?.actions ?? []).map(removeActionTestData),
         },
         onError: {
-          ...action.onError,
+          ...omitKeys(action.onError ?? {}, ['trigger']),
           actions: (action.onError?.actions ?? []).map(removeActionTestData),
         },
         onMessage: action.onMessage
           ? {
-              ...action.onMessage,
-              actions: (action.onMessage?.actions ?? []).map(
+              ...omitKeys(action.onMessage, ['trigger']),
+              actions: (action.onMessage.actions ?? []).map(
                 removeActionTestData,
               ),
             }
@@ -399,10 +399,19 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
     case null:
       return removeOptionalPropertiesIfEmpty<CustomActionModel>(
         {
-          // The 'group' property was used for categorizing actions and should
-          // not have been persisted in projects. But since it's there (for some actions)
-          // we should remove it
-          ...omitKeys(action, ['description', 'group', 'label']),
+          // Definition metadata should not have been persisted on action references
+          ...omitKeys(action, [
+            'description',
+            'group',
+            'label',
+            'handler',
+            'handlerRaw',
+            'exported',
+            'key',
+            '__recent-file',
+            'deprecated',
+            'superceededBy',
+          ]),
           ...(action.arguments
             ? {
                 arguments: action.arguments.map((a) =>
@@ -419,7 +428,7 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
                     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
                     eventValue
                       ? {
-                          ...eventValue,
+                          ...omitKeys(eventValue, ['description', 'trigger']),
                           actions: (eventValue.actions ?? []).map(
                             removeActionTestData,
                           ),
@@ -434,7 +443,7 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
       )
     case 'SetURLParameters':
       return {
-        ...action,
+        ...omitKeys(action, ['arguments']),
         parameters: mapObject(action.parameters, ([key, value]) => [
           key,
           removeFormulaTestData(value),
@@ -443,7 +452,7 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
     case 'TriggerWorkflow':
       return removeOptionalPropertiesIfEmpty<WorkflowActionModel>(
         {
-          ...action,
+          ...omitKeys(action, ['arguments']),
           // TODO: Below was breaking the build - investigate. Test by adding an animation etc. and see if it is being set to null by mistake
           // ...(action.parameters
           //   ? {
@@ -465,7 +474,7 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
                 callbacks: mapObject(action.callbacks, ([key, value]) => [
                   key,
                   {
-                    ...value,
+                    ...omitKeys(value ?? {}, ['trigger']),
                     actions:
                       value?.actions?.map((a) =>
                         a ? removeActionTestData(a) : a,
@@ -478,8 +487,7 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
         ['callbacks', 'contextProvider', 'parameters'],
       )
     case 'AbortFetch':
-      // Fetch aborts have no test data
-      return action
+      return omitKeys(action, ['arguments'])
   }
 }
 
