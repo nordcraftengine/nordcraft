@@ -8,10 +8,69 @@ import {
   getFormulasInAction,
   getFormulasInFormula,
 } from '../formula/formulaUtils'
+import type { Nullable } from '../types'
 import { isDefined } from '../utils/util'
 import { getActionsInAction } from './actionUtils'
-import type { ActionModel, Component, NodeModel } from './component.types'
+import type {
+  ActionModel,
+  Component,
+  CustomActionModel,
+  NodeModel,
+} from './component.types'
 import { isPageComponent } from './isPageComponent'
+
+/**
+ * A variable, formula, workflow or API of a component, as [section, key]
+ */
+export type ComponentItem = [
+  'variables' | 'formulas' | 'workflows' | 'apis',
+  string,
+]
+
+const isStdLibName = (name: string) => name.startsWith('@toddle/')
+
+/**
+ * Names of the project formulas (not package or standard library formulas)
+ * among the yielded formulas
+ */
+const projectFormulaNames = (
+  formulas: Iterable<{ formula: Formula; packageName?: string }>,
+) => {
+  const names = new Set<string>()
+  for (const { formula, packageName } of formulas) {
+    if (
+      formula.type === 'function' &&
+      !isDefined(formula.package) &&
+      !isDefined(packageName) &&
+      !isStdLibName(formula.name)
+    ) {
+      names.add(formula.name)
+    }
+  }
+  return names
+}
+
+/**
+ * The value of a legacy action argument (e.g. the variable name of a legacy
+ * UpdateVariable action), by argument name or index
+ */
+const legacyArgumentValue = (
+  action: CustomActionModel,
+  argument: string | number,
+) => {
+  const arg =
+    typeof argument === 'number'
+      ? action.arguments?.[argument]
+      : action.arguments?.find((a) => a?.name === argument)
+  const formula = arg?.formula
+  if (
+    formula?.type === 'value' &&
+    (typeof formula.value === 'string' || typeof formula.value === 'number')
+  ) {
+    return String(formula.value)
+  }
+  return undefined
+}
 
 export class ToddleComponent<Handler> {
   private component: Component
@@ -37,6 +96,23 @@ export class ToddleComponent<Handler> {
     this.getComponent = getComponent
     this.packageName = packageName
     this.globalFormulas = globalFormulas
+  }
+
+  /**
+   * Names of the project formulas a formula uses, including the ones used
+   * inside the project formulas it calls. Package and standard library
+   * formulas are left out.
+   */
+  static projectFormulasInFormula<Handler>({
+    formula,
+    globalFormulas,
+  }: {
+    formula: Nullable<Formula>
+    globalFormulas: GlobalFormulas<Handler>
+  }) {
+    return [
+      ...projectFormulaNames(getFormulasInFormula({ formula, globalFormulas })),
+    ]
   }
 
   get uniqueSubComponents(): ToddleComponent<Handler>[] {
@@ -79,6 +155,221 @@ export class ToddleComponent<Handler> {
       }
     })
     return [...components.values()]
+  }
+
+  /**
+   * The variables, formulas, workflows and APIs of this component that the
+   * given items use, directly or through each other, plus the attributes,
+   * events and context formulas and workflows they use. The given items
+   * themselves are left out, and so is anything this component doesn't have.
+   *
+   * Attributes are returned by key, events by name and context formulas and
+   * workflows by provider key.
+   */
+  itemDependencies(items: ComponentItem[]) {
+    const found = {
+      variables: new Set<string>(),
+      formulas: new Set<string>(),
+      workflows: new Set<string>(),
+      apis: new Set<string>(),
+    }
+    const attributeNames = new Set<string>()
+    const eventNames = new Set<string>()
+    const contexts = new Map<
+      string,
+      { formulas: Set<string>; workflows: Set<string> }
+    >()
+    const useContext = (provider: string) => {
+      let context = contexts.get(provider)
+      if (!context) {
+        context = { formulas: new Set(), workflows: new Set() }
+        contexts.set(provider, context)
+      }
+      return context
+    }
+
+    const itemId = ([section, key]: ComponentItem) => `${section}/${key}`
+    const seen = new Set(items.map(itemId))
+    const queue = items.filter((item) => this.hasItem(item))
+    const add = (item: ComponentItem) => {
+      if (seen.has(itemId(item)) || !this.hasItem(item)) {
+        return
+      }
+      seen.add(itemId(item))
+      found[item[0]].add(item[1])
+      queue.push(item)
+    }
+
+    for (let item = queue.shift(); isDefined(item); item = queue.shift()) {
+      const itemComponent = this.itemComponent(item)
+      for (const { formula } of itemComponent.formulasInComponent()) {
+        if (formula.type === 'path') {
+          const [root, name, member] = formula.path
+          if (!isDefined(name)) {
+            continue
+          }
+          if (root === 'Variables') {
+            add(['variables', String(name)])
+          } else if (root === 'Apis') {
+            add(['apis', String(name)])
+          } else if (root === 'Attributes') {
+            attributeNames.add(String(name))
+          } else if (root === 'Contexts' && isDefined(member)) {
+            useContext(String(name)).formulas.add(String(member))
+          }
+        } else if (formula.type === 'apply') {
+          add(['formulas', formula.name])
+        }
+      }
+      for (const [, action] of itemComponent.actionModelsInComponent()) {
+        switch (action.type) {
+          case 'SetVariable':
+            add(['variables', action.variable])
+            break
+          case 'TriggerWorkflow':
+            if (
+              isDefined(action.contextProvider) &&
+              action.contextProvider !== ''
+            ) {
+              useContext(action.contextProvider).workflows.add(action.workflow)
+            } else {
+              add(['workflows', action.workflow])
+            }
+            break
+          case 'Fetch':
+          case 'AbortFetch':
+            add(['apis', action.api])
+            break
+          case 'TriggerEvent':
+            eventNames.add(action.event)
+            break
+          case 'Custom':
+          case undefined:
+          case null:
+            // Legacy actions
+            if (action.name === 'UpdateVariable') {
+              const variable = legacyArgumentValue(action, 0)
+              if (isDefined(variable)) {
+                add(['variables', variable])
+              }
+            } else if (action.name === 'TriggerEvent') {
+              const event = legacyArgumentValue(action, 'name')
+              if (isDefined(event)) {
+                eventNames.add(event)
+              }
+            }
+            break
+          case 'Switch':
+          case 'SetURLParameter':
+          case 'SetURLParameters':
+          case 'TriggerWorkflowCallback':
+            break
+        }
+      }
+    }
+
+    return {
+      variables: [...found.variables],
+      formulas: [...found.formulas],
+      workflows: [...found.workflows],
+      apis: [...found.apis],
+      attributes: Object.entries(this.attributes ?? {})
+        .filter(
+          ([key, attribute]) =>
+            isDefined(attribute) &&
+            (attributeNames.has(attribute.name) || attributeNames.has(key)),
+        )
+        .map(([key]) => key),
+      events: [
+        ...new Set(
+          (this.events ?? [])
+            .filter(isDefined)
+            .map((event) => event.name)
+            .filter((name) => eventNames.has(name)),
+        ),
+      ],
+      contexts: Object.fromEntries(
+        [...contexts]
+          .filter(([provider]) => isDefined(this.contexts?.[provider]))
+          .map(([provider, used]) => [
+            provider,
+            { formulas: [...used.formulas], workflows: [...used.workflows] },
+          ]),
+      ),
+    }
+  }
+
+  /**
+   * The project files this component uses directly: project formulas
+   * (including the ones used inside other project formulas), custom actions,
+   * components used as nodes, services its APIs are connected to and the
+   * context providers it subscribes to, by name. Package and standard library
+   * items are left out, and a package component uses no project files.
+   *
+   * Legacy custom actions look like legacy built-in actions, so look the
+   * action names up in the project's actions.
+   */
+  projectDependencies() {
+    const formulas = new Set<string>()
+    const actions = new Set<string>()
+    const components = new Set<string>()
+    const services = new Set<string>()
+    const contextProviders = new Set<string>()
+
+    if (!isDefined(this.packageName)) {
+      for (const name of projectFormulaNames(this.formulasInComponent())) {
+        formulas.add(name)
+      }
+      for (const [, action] of this.actionModelsInComponent()) {
+        switch (action.type) {
+          case 'Custom':
+          case undefined:
+          case null:
+            if (!isDefined(action.package) && !isStdLibName(action.name)) {
+              actions.add(action.name)
+            }
+            break
+          case 'SetVariable':
+          case 'TriggerEvent':
+          case 'Switch':
+          case 'Fetch':
+          case 'AbortFetch':
+          case 'SetURLParameter':
+          case 'SetURLParameters':
+          case 'TriggerWorkflow':
+          case 'TriggerWorkflowCallback':
+            break
+        }
+      }
+      for (const node of Object.values(this.nodes ?? {})) {
+        if (node?.type === 'component' && !isDefined(node.package)) {
+          components.add(node.name)
+        }
+      }
+      for (const api of Object.values(this.component.apis ?? {})) {
+        if (
+          isDefined(api) &&
+          !isLegacyApi(api) &&
+          isDefined(api.service) &&
+          api.service !== ''
+        ) {
+          services.add(api.service)
+        }
+      }
+      for (const [provider, context] of Object.entries(this.contexts ?? {})) {
+        if (!isDefined(context.package)) {
+          contextProviders.add(context.componentName ?? provider)
+        }
+      }
+    }
+
+    return {
+      formulas: [...formulas],
+      actions: [...actions],
+      components: [...components],
+      services: [...services],
+      contextProviders: [...contextProviders],
+    }
   }
 
   /**
@@ -530,6 +821,39 @@ export class ToddleComponent<Handler> {
         yield* visitNode(node, ['nodes', nodeKey])
       }
     }
+  }
+
+  private hasItem([section, key]: ComponentItem) {
+    return isDefined(this.component[section]?.[key])
+  }
+
+  /**
+   * A component with only the given item of this component and no global
+   * formulas, so the walkers visit just that item and not the bodies of the
+   * global formulas it calls
+   */
+  private itemComponent([section, key]: ComponentItem) {
+    const component: Component = { name: this.component.name, nodes: {} }
+    switch (section) {
+      case 'variables':
+        component.variables = { [key]: this.component.variables?.[key] }
+        break
+      case 'formulas':
+        component.formulas = { [key]: this.component.formulas?.[key] }
+        break
+      case 'workflows':
+        component.workflows = { [key]: this.component.workflows?.[key] }
+        break
+      case 'apis':
+        component.apis = { [key]: this.component.apis?.[key] }
+        break
+    }
+    return new ToddleComponent<Handler>({
+      component,
+      getComponent: this.getComponent,
+      packageName: this.packageName,
+      globalFormulas: {},
+    })
   }
 
   get formulas() {
