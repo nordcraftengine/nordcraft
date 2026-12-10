@@ -70,6 +70,7 @@ import type { DeleteTestScenarioReferenceFix } from './rules/issues/testScenario
 import type { NoReferenceVariableRuleFix } from './rules/issues/variables/noReferenceVariableRule'
 import type { NamedComponentWorkflowRuleFix } from './rules/issues/workflows/namedComponentWorkflowRule'
 import type { NoPostNavigateActionRuleFix } from './rules/issues/workflows/noPostNavigateAction'
+import type { NoWorkflowTestValueRuleFix } from './rules/issues/workflows/noWorkflowTestValueRule'
 import type { UnknownContextWorkflowRuleFix } from './rules/issues/workflows/unknownContextWorkflowRule'
 
 export type Code =
@@ -104,6 +105,7 @@ export type Code =
   | 'no context consumers'
   | 'no context formula arguments'
   | 'no post navigate action'
+  | 'no workflow test value'
   | 'no-console'
   | 'no-empty url parameter name'
   | 'no-index-repeat-key'
@@ -543,6 +545,7 @@ export type FixType =
   | NoReferenceProjectFormulaRuleFix
   | NoReferenceVariableRuleFix
   | NoStaticNodeConditionRuleFix
+  | NoWorkflowTestValueRuleFix
   | UnknownActionArgumentRuleFix
   | UnknownActionEventRuleFix
   | UnknownApiServiceRuleFix
