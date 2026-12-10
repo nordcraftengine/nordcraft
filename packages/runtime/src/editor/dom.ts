@@ -133,11 +133,11 @@ export const lookupNodeAndAncestors = (
 
 /**
  * Get the current representation of the component, but with
- * updated conditions based on selectedNodeId
+ * updated conditions based on selectedNodeIds
  */
 export const getCurrentComponent = (
   component: Component | null,
-  selectedNodeId: string | null,
+  selectedNodeIds: readonly string[],
   mode: EditorMode,
 ) => {
   if (!component) {
@@ -146,14 +146,17 @@ export const getCurrentComponent = (
 
   const cloned = structuredClone(component)
   if (mode === 'design') {
-    if (selectedNodeId !== null) {
+    for (const selectedNodeId of selectedNodeIds) {
       const nodeLookup = lookupNodeAndAncestors(cloned, selectedNodeId)
-      if (nodeLookup) {
-        if (isNodeOrAncestorConditional(nodeLookup)) {
-          // Show the selected node and all its ancestors by
-          // removing their "show" condition
-          nodeLookup.node.condition = undefined
-          nodeLookup.ancestors.forEach((a) => (a.condition = undefined))
+      if (nodeLookup && isNodeOrAncestorConditional(nodeLookup)) {
+        // Show the selected node and all its ancestors by
+        // removing their "show" condition on the cloned component nodes
+        for (const item of [...nodeLookup.ancestors, nodeLookup.node]) {
+          const astNodeId = getNodeId(cloned, item.nodeId.split('.').slice(1))
+          const astNode = astNodeId ? cloned.nodes?.[astNodeId] : undefined
+          if (astNode && 'condition' in astNode) {
+            astNode.condition = undefined
+          }
         }
       }
     }
@@ -162,26 +165,28 @@ export const getCurrentComponent = (
 }
 
 export const updateConditionalElements = (options: {
-  selectedNodeId: string | null
+  selectedNodeIds: readonly string[]
   component: Component | null
   mode: EditorMode
   showSignal: Signal<{ displayedNodes: string[]; testMode: boolean }>
 }) => {
-  const { selectedNodeId, component, mode, showSignal } = options
-  const displayedNodes: string[] = []
-  if (selectedNodeId && component) {
-    const nodeLookup = lookupNodeAndAncestors(component, selectedNodeId)
-    if (nodeLookup && isNodeOrAncestorConditional(nodeLookup)) {
-      displayedNodes.push(selectedNodeId)
-      displayedNodes.push(
-        ...[...nodeLookup.ancestors, nodeLookup.node]
-          .filter((a) => a.condition)
-          .map((a) => a.nodeId),
-      )
+  const { selectedNodeIds, component, mode, showSignal } = options
+  const displayedNodesSet = new Set<string>()
+  if (component) {
+    for (const id of selectedNodeIds) {
+      const nodeLookup = lookupNodeAndAncestors(component, id)
+      if (nodeLookup && isNodeOrAncestorConditional(nodeLookup)) {
+        displayedNodesSet.add(id)
+        for (const item of [...nodeLookup.ancestors, nodeLookup.node]) {
+          if (item.condition) {
+            displayedNodesSet.add(item.nodeId)
+          }
+        }
+      }
     }
   }
   showSignal.set({
-    displayedNodes,
+    displayedNodes: Array.from(displayedNodesSet),
     testMode: mode === 'test',
   })
 }
@@ -190,14 +195,20 @@ export const NC_EDITOR_HIGHLIGHTED_CLASS = 'nc-editor-highlighted'
 
 export function markHighlightedTextNode(options: {
   highlightedNodeId: string | null | undefined
-  selectedNodeId: string | null | undefined
+  selectedNodeId?: string | null | undefined
+  selectedNodeIds?: readonly string[]
   mode?: EditorMode
 }) {
   document.querySelectorAll(`.${NC_EDITOR_HIGHLIGHTED_CLASS}`).forEach((el) => {
     el.classList.remove(NC_EDITOR_HIGHLIGHTED_CLASS)
   })
 
-  const { highlightedNodeId, selectedNodeId, mode = 'design' } = options
+  const {
+    highlightedNodeId,
+    selectedNodeId,
+    selectedNodeIds,
+    mode = 'design',
+  } = options
 
   if (mode === 'test' || !highlightedNodeId) {
     return
@@ -215,12 +226,14 @@ export function markHighlightedTextNode(options: {
   const isTextNode =
     node.getAttribute(DATA_ATTR_NODE_TYPE) === DATA_NODE_TYPE_TEXT &&
     node.tagName.toLowerCase() === 'span'
+  const strippedNodeId = stripNodeIdRepeatIndices(
+    node.getAttribute(DATA_ATTR_ID),
+  )
+  const ids = selectedNodeIds ?? (selectedNodeId ? [selectedNodeId] : [])
   const isSelected =
     node.hasAttribute(DATA_ATTR_SELECTED) ||
     node.hasAttribute(DATA_ATTR_REPEAT_SELECTED) ||
-    (Boolean(selectedNodeId) &&
-      stripNodeIdRepeatIndices(selectedNodeId ?? null) ===
-        stripNodeIdRepeatIndices(node.getAttribute(DATA_ATTR_ID)))
+    ids.some((id) => stripNodeIdRepeatIndices(id) === strippedNodeId)
 
   if (isTextNode && !isSelected) {
     node.classList.add(NC_EDITOR_HIGHLIGHTED_CLASS)
