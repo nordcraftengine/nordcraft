@@ -11,6 +11,7 @@ import {
   mapHeadersToObject,
   REDIRECT_STATUS_CODES,
   requestHash,
+  sortApiEntries,
   toBoolean,
   ToddleApiV2,
   validateUrl,
@@ -24,7 +25,6 @@ import {
 import {
   applyTemplateValues,
   sanitizeProxyHeaders,
-  sortApiEntries,
   type ApiCache,
   type ApiEvaluator,
 } from '@nordcraft/ssr'

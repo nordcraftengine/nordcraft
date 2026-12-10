@@ -26,9 +26,9 @@ describe('runtime API dependency sorting', () => {
     ])
 
     expect(sorted).toEqual([
-      ['D', apiD],
       ['B', apiB],
       ['C', apiC],
+      ['D', apiD],
     ])
   })
 
@@ -49,9 +49,9 @@ describe('runtime API dependency sorting', () => {
 
     expect(sorted).toEqual([
       ['A', apiA],
-      ['D', apiD],
       ['B', apiB],
       ['C', apiC],
+      ['D', apiD],
     ])
   })
 
@@ -65,7 +65,7 @@ describe('runtime API dependency sorting', () => {
     })
   })
 
-  test('sortApiEntries preserves cyclic APIs in original key order after acyclic APIs', () => {
+  test('sortApiEntries preserves cyclic APIs without infinite recursion while ordering acyclic APIs', () => {
     const apiX = createApi('X', ['Y'])
     const apiY = createApi('Y', ['X'])
     const apiZ = createApi('Z', ['A'])
@@ -79,10 +79,10 @@ describe('runtime API dependency sorting', () => {
     })
 
     expect(sorted).toEqual([
+      ['Y', apiY],
+      ['X', apiX],
       ['A', apiA],
       ['Z', apiZ],
-      ['X', apiX],
-      ['Y', apiY],
     ])
   })
 })

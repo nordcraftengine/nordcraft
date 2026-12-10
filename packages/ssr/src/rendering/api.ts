@@ -8,8 +8,6 @@ import type {
 import { isDefined, mapObject, ToddleComponent } from '@nordcraft/core'
 import type { ProjectFiles, SsrFormulaHandler } from '../ssr.types'
 
-export { sortApiEntries } from '@nordcraft/core'
-
 export type ApiCache = Record<string, ApiStatus>
 
 export type ApiEvaluator = (args: {

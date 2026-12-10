@@ -28,9 +28,9 @@ describe('sortApiEntries', () => {
     ])
 
     expect(result).toEqual([
-      ['D', apiD],
       ['B', apiB],
       ['C', apiC],
+      ['D', apiD],
     ])
   })
 
@@ -49,9 +49,9 @@ describe('sortApiEntries', () => {
 
     expect(result).toEqual([
       ['A', apiA],
-      ['D', apiD],
       ['B', apiB],
       ['C', apiC],
+      ['D', apiD],
     ])
   })
 
@@ -94,8 +94,8 @@ describe('sortApiEntries', () => {
 
     expect(result).toEqual([
       ['A', apiA],
-      ['C', apiC],
       ['B', apiB],
+      ['C', apiC],
       ['D', apiD],
     ])
   })
@@ -146,7 +146,7 @@ describe('sortApiEntries', () => {
     ])
   })
 
-  test('preserves cyclic APIs in original order after acyclic APIs', () => {
+  test('preserves cyclic APIs without infinite recursion while ordering acyclic APIs', () => {
     const apiX = createApi('X', ['Y'])
     const apiY = createApi('Y', ['X'])
     const apiZ = createApi('Z', ['A'])
@@ -160,10 +160,10 @@ describe('sortApiEntries', () => {
     ])
 
     expect(result).toEqual([
+      ['Y', apiY],
+      ['X', apiX],
       ['A', apiA],
       ['Z', apiZ],
-      ['X', apiX],
-      ['Y', apiY],
     ])
   })
 

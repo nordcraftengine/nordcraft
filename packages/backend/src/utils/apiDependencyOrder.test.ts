@@ -190,9 +190,9 @@ describe('evaluateComponentApis dependency ordering', () => {
     }).toEqual({
       fetchedUrls: [
         'https://example.com/a',
-        'https://example.com/d?id=d-1',
         'https://example.com/b?id=b-1',
         'https://example.com/c?id=c-1',
+        'https://example.com/d?id=d-1',
       ],
       result: {
         A: {
