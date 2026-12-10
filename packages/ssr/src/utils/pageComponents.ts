@@ -2,7 +2,7 @@ import type { Component, PageComponentsData } from '@nordcraft/core'
 import { takeIncludedComponents } from '../components/utils'
 import { processComponentApis } from '../rendering/api'
 import { resolveClasses } from '../rendering/classes'
-import { removeTestData } from '../rendering/testData'
+import { removeServerSsrData, removeTestData } from '../rendering/testData'
 import type { ProjectFiles, SsrFormulaHandler } from '../ssr.types'
 
 export const getPageComponentsData = ({
@@ -31,9 +31,11 @@ export const getPageComponentsData = ({
     project: projectId,
     branch: branchName,
     commit,
-    component: resolveComponentClasses(removeTestData(processedPage)),
+    component: resolveComponentClasses(
+      removeServerSsrData(removeTestData(processedPage)),
+    ),
     components: includedComponents.map((component) =>
-      resolveComponentClasses(removeTestData(component)),
+      resolveComponentClasses(removeServerSsrData(removeTestData(component))),
     ),
   }
 }

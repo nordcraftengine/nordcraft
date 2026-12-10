@@ -1,4 +1,6 @@
 import type { Nullable } from '../types'
+import { isDefined } from '../utils/util'
+import type { ApiStatus } from './apiTypes'
 
 /**
  * Checks if a header is a json (content-type) header
@@ -56,4 +58,57 @@ export const mapHeadersToObject = (headers: Headers) => {
     }
   }
   return headersObject
+}
+
+/**
+ * Filters a response headers object against an optional allowlist of header names.
+ * - When `serializedHeaders` is nullish (`undefined` or `null`), all headers are returned (legacy behavior).
+ * - When `serializedHeaders` is an empty array, `undefined` is returned (no headers serialized).
+ * - When `serializedHeaders` is a non-empty array, matching headers (case-insensitive) are returned,
+ *   or `undefined` if no headers match.
+ */
+export const filterSerializedHeaders = (
+  headers: Record<string, string>,
+  serializedHeaders?: Nullable<string[]>,
+) => {
+  if (!isDefined(serializedHeaders)) {
+    return headers
+  }
+  if (serializedHeaders.length === 0) {
+    return undefined
+  }
+  const allowed = new Set(serializedHeaders.map((h) => h.toLowerCase()))
+  const filtered: Record<string, string> = {}
+  let hasMatch = false
+  for (const [key, value] of Object.entries(headers)) {
+    if (allowed.has(key.toLowerCase())) {
+      filtered[key] = value
+      hasMatch = true
+    }
+  }
+  return hasMatch ? filtered : undefined
+}
+
+/**
+ * Returns a copy of `status` with `response.headers` filtered against `serializedHeaders`.
+ * Returns `status` unchanged if `serializedHeaders` is nullish or `response.headers` is not set.
+ */
+export const filterApiStatusHeaders = (
+  status: ApiStatus,
+  serializedHeaders?: Nullable<string[]>,
+) => {
+  if (!status.response?.headers || !isDefined(serializedHeaders)) {
+    return status
+  }
+  const filteredHeaders = filterSerializedHeaders(
+    status.response.headers,
+    serializedHeaders,
+  )
+  const { headers: _headers, ...restResponse } = status.response
+  return {
+    ...status,
+    response: filteredHeaders
+      ? { ...restResponse, headers: filteredHeaders }
+      : restResponse,
+  }
 }

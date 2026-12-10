@@ -40,6 +40,7 @@ import type { NoReferenceProjectActionRuleFix } from './rules/issues/actions/noR
 import type { UnknownActionArgumentRuleFix } from './rules/issues/actions/unknownActionArgumentRule'
 import type { UnknownActionEventRuleFix } from './rules/issues/actions/unknownActionEventRule'
 import type { NoReferenceApiRuleFix } from './rules/issues/apis/noReferenceApiRule'
+import type { NoReferenceApiSerializedHeaderRuleFix } from './rules/issues/apis/noReferenceApiSerializedHeaderRule'
 import type { NoReferenceApiServiceRuleFix } from './rules/issues/apis/noReferenceApiServiceRule'
 import type { UnknownApiServiceRuleFix } from './rules/issues/apis/unknownApiServiceRule'
 import type { DeleteFetchInputFix } from './rules/issues/apis/unknownFetchInputRule'
@@ -109,6 +110,7 @@ export type Code =
   | 'no-index-repeat-key'
   | 'no-reference animation'
   | 'no-reference api input'
+  | 'no-reference api serialized header'
   | 'no-reference api service'
   | 'no-reference api'
   | 'no-reference attribute in instance'
@@ -529,6 +531,7 @@ export type FixType =
   | NoPostNavigateActionRuleFix
   | NoReferenceAnimationRuleFix
   | NoReferenceApiRuleFix
+  | NoReferenceApiSerializedHeaderRuleFix
   | NoReferenceApiServiceRuleFix
   | NoReferenceAttributeRuleFix
   | NamedComponentFormulaRuleFix

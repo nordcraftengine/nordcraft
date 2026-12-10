@@ -95,6 +95,10 @@ export interface ApiRequest extends ApiBase {
       // it should probably be true by default for autofetch APIs
       // During SSR we will only fetch autoFetch requests
       enabled?: Nullable<{ formula: Formula }>
+      // Allowlist of response header names to serialize during SSR.
+      // When omitted/nullish, all headers are serialized (legacy behavior).
+      // When empty, no headers are serialized.
+      serializedHeaders?: Nullable<string[]>
     }>
   }>
   client?: Nullable<{

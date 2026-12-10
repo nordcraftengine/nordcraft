@@ -1,10 +1,19 @@
 import type {
+  ApiStatus,
+  Component,
   ComponentData,
   FormulaContext,
   ToddleServerEnv,
 } from '@nordcraft/core'
-import { ApiMethod, ToddleApiV2, valueFormula } from '@nordcraft/core'
-import { beforeEach, describe, expect, it, spyOn } from 'bun:test'
+import {
+  ApiMethod,
+  pathFormula,
+  requestHash,
+  ToddleApiV2,
+  valueFormula,
+} from '@nordcraft/core'
+import type { ApiCache } from '@nordcraft/ssr'
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { evaluateComponentApis, RedirectError } from './api'
 
 const spyFetch = spyOn(globalThis, 'fetch')
@@ -482,5 +491,666 @@ describe('evaluateComponentApis', () => {
       )
       expect(redirectError.redirect.statusCode).toBe(307)
     }
+  })
+
+  describe('SSR serializedHeaders filtering', () => {
+    let mockNow: ReturnType<typeof spyOn>
+
+    beforeEach(() => {
+      mockNow = spyOn(Date, 'now').mockReturnValue(1000)
+    })
+
+    afterEach(() => {
+      mockNow.mockRestore()
+    })
+
+    const mockFetch = (fn: () => Promise<Response>): typeof fetch =>
+      Object.assign(fn, { preconnect: fetch.preconnect })
+
+    const createComponent = (apis: Record<string, ToddleApiV2<string>>) =>
+      ({
+        name: 'TestComponent',
+        nodes: {},
+        apis,
+      }) satisfies Component
+
+    it('serializes all response headers when serializedHeaders is omitted (legacy)', async () => {
+      const mockApi = new ToddleApiV2(
+        {
+          name: 'legacyApi',
+          version: 2,
+          type: 'http',
+          url: valueFormula('https://example.com/api'),
+          method: ApiMethod.GET,
+          inputs: {},
+          autoFetch: valueFormula(true),
+          server: {
+            ssr: {
+              enabled: { formula: valueFormula(true) },
+            },
+          },
+        },
+        'legacyApi',
+        {},
+      )
+
+      const { formulaContext, data } = createTestFormulaContext()
+      spyFetch.mockImplementation(
+        mockFetch(
+          async () =>
+            new Response(JSON.stringify({ ok: true }), {
+              status: 200,
+              headers: {
+                'content-type': 'application/json',
+                'x-total-count': '42',
+                'x-secret': 'sensitive',
+              },
+            }),
+        ),
+      )
+
+      const apiCache: ApiCache = {}
+      const result = await evaluateComponentApis({
+        component: createComponent({ legacyApi: mockApi }),
+        formulaContext,
+        data,
+        req: new Request('http://localhost:3000'),
+        apiCache,
+        updateApiCache: (key, value) => {
+          apiCache[key] = value
+        },
+      })
+
+      const expectedStatus = {
+        data: { ok: true },
+        isLoading: false,
+        error: null,
+        response: {
+          status: 200,
+          headers: {
+            'content-type': 'application/json',
+            'x-total-count': '42',
+            'x-secret': 'sensitive',
+          },
+          performance: {
+            requestStart: 1000,
+            responseStart: 1000,
+            responseEnd: 1000,
+          },
+        },
+      } satisfies ApiStatus
+
+      const expectedCacheKey = String(
+        requestHash(new URL('https://example.com/api'), {
+          method: ApiMethod.GET,
+          headers: new Headers(),
+        }),
+      )
+
+      expect({ result, apiCache }).toEqual({
+        result: { legacyApi: expectedStatus },
+        apiCache: { [expectedCacheKey]: expectedStatus },
+      })
+    })
+
+    it('omits response.headers (undefined) when serializedHeaders is empty', async () => {
+      const mockApi = new ToddleApiV2(
+        {
+          name: 'newApi',
+          version: 2,
+          type: 'http',
+          url: valueFormula('https://example.com/api'),
+          method: ApiMethod.GET,
+          inputs: {},
+          autoFetch: valueFormula(true),
+          server: {
+            ssr: {
+              enabled: { formula: valueFormula(true) },
+              serializedHeaders: [],
+            },
+          },
+        },
+        'newApi',
+        {},
+      )
+
+      const { formulaContext, data } = createTestFormulaContext()
+      spyFetch.mockImplementation(
+        mockFetch(
+          async () =>
+            new Response(JSON.stringify({ ok: true }), {
+              status: 200,
+              headers: {
+                'content-type': 'application/json',
+                'x-total-count': '42',
+              },
+            }),
+        ),
+      )
+
+      const apiCache: ApiCache = {}
+      const recordedCacheCalls: Array<{
+        key: string
+        serializedHeaders?: string[] | null
+      }> = []
+      const result = await evaluateComponentApis({
+        component: createComponent({ newApi: mockApi }),
+        formulaContext,
+        data,
+        req: new Request('http://localhost:3000'),
+        apiCache,
+        updateApiCache: (key, value, serializedHeaders) => {
+          apiCache[key] = value
+          recordedCacheCalls.push({ key, serializedHeaders })
+        },
+      })
+
+      const expectedCacheKey = String(
+        requestHash(new URL('https://example.com/api'), {
+          method: ApiMethod.GET,
+          headers: new Headers(),
+        }),
+      )
+
+      expect({ result, recordedCacheCalls }).toEqual({
+        result: {
+          newApi: {
+            data: { ok: true },
+            isLoading: false,
+            error: null,
+            response: {
+              status: 200,
+              performance: {
+                requestStart: 1000,
+                responseStart: 1000,
+                responseEnd: 1000,
+              },
+            },
+          },
+        },
+        recordedCacheCalls: [
+          {
+            key: expectedCacheKey,
+            serializedHeaders: [],
+          },
+        ],
+      })
+    })
+
+    it('serializes only allowlisted headers case-insensitively', async () => {
+      const mockApi = new ToddleApiV2(
+        {
+          name: 'filteredApi',
+          version: 2,
+          type: 'http',
+          url: valueFormula('https://example.com/api'),
+          method: ApiMethod.GET,
+          inputs: {},
+          autoFetch: valueFormula(true),
+          server: {
+            ssr: {
+              enabled: { formula: valueFormula(true) },
+              serializedHeaders: ['X-Total-Count'],
+            },
+          },
+        },
+        'filteredApi',
+        {},
+      )
+
+      const { formulaContext, data } = createTestFormulaContext()
+      spyFetch.mockImplementation(
+        mockFetch(
+          async () =>
+            new Response(JSON.stringify({ items: [] }), {
+              status: 200,
+              headers: {
+                'content-type': 'application/json',
+                'x-total-count': '42',
+                'set-cookie': 'session=secret',
+              },
+            }),
+        ),
+      )
+
+      const apiCache: ApiCache = {}
+      const recordedCacheCalls: Array<{
+        key: string
+        serializedHeaders?: string[] | null
+      }> = []
+      const result = await evaluateComponentApis({
+        component: createComponent({ filteredApi: mockApi }),
+        formulaContext,
+        data,
+        req: new Request('http://localhost:3000'),
+        apiCache,
+        updateApiCache: (key, value, serializedHeaders) => {
+          apiCache[key] = value
+          recordedCacheCalls.push({ key, serializedHeaders })
+        },
+      })
+
+      const expectedCacheKey = String(
+        requestHash(new URL('https://example.com/api'), {
+          method: ApiMethod.GET,
+          headers: new Headers(),
+        }),
+      )
+
+      expect({ result, recordedCacheCalls }).toEqual({
+        result: {
+          filteredApi: {
+            data: { items: [] },
+            isLoading: false,
+            error: null,
+            response: {
+              status: 200,
+              headers: {
+                'x-total-count': '42',
+              },
+              performance: {
+                requestStart: 1000,
+                responseStart: 1000,
+                responseEnd: 1000,
+              },
+            },
+          },
+        },
+        recordedCacheCalls: [
+          {
+            key: expectedCacheKey,
+            serializedHeaders: ['X-Total-Count'],
+          },
+        ],
+      })
+    })
+
+    it('omits response.headers when allowlist matches no response headers', async () => {
+      const mockApi = new ToddleApiV2(
+        {
+          name: 'noMatchApi',
+          version: 2,
+          type: 'http',
+          url: valueFormula('https://example.com/api'),
+          method: ApiMethod.GET,
+          inputs: {},
+          autoFetch: valueFormula(true),
+          server: {
+            ssr: {
+              enabled: { formula: valueFormula(true) },
+              serializedHeaders: ['x-missing'],
+            },
+          },
+        },
+        'noMatchApi',
+        {},
+      )
+
+      const { formulaContext, data } = createTestFormulaContext()
+      spyFetch.mockImplementation(
+        mockFetch(
+          async () =>
+            new Response(JSON.stringify({ ok: true }), {
+              status: 200,
+              headers: {
+                'content-type': 'application/json',
+              },
+            }),
+        ),
+      )
+
+      const apiCache: ApiCache = {}
+      const result = await evaluateComponentApis({
+        component: createComponent({ noMatchApi: mockApi }),
+        formulaContext,
+        data,
+        req: new Request('http://localhost:3000'),
+        apiCache,
+        updateApiCache: (key, value) => {
+          apiCache[key] = value
+        },
+      })
+
+      expect(result).toEqual({
+        noMatchApi: {
+          data: { ok: true },
+          isLoading: false,
+          error: null,
+          response: {
+            status: 200,
+            performance: {
+              requestStart: 1000,
+              responseStart: 1000,
+              responseEnd: 1000,
+            },
+          },
+        },
+      })
+    })
+
+    it('still provides full headers to isError and redirectRules when serializedHeaders is empty', async () => {
+      const errorApi = new ToddleApiV2(
+        {
+          name: 'errorApi',
+          version: 2,
+          type: 'http',
+          url: valueFormula('https://example.com/error'),
+          method: ApiMethod.GET,
+          inputs: {},
+          autoFetch: valueFormula(true),
+          isError: {
+            formula: pathFormula([
+              'Apis',
+              'errorApi',
+              'response',
+              'headers',
+              'x-is-error',
+            ]),
+          },
+          server: {
+            ssr: {
+              enabled: { formula: valueFormula(true) },
+              serializedHeaders: [],
+            },
+          },
+        },
+        'errorApi',
+        {},
+      )
+
+      const { formulaContext, data } = createTestFormulaContext()
+      spyFetch.mockImplementation(
+        mockFetch(
+          async () =>
+            new Response(JSON.stringify({ message: 'flagged' }), {
+              status: 200,
+              headers: {
+                'content-type': 'application/json',
+                'x-is-error': 'true',
+              },
+            }),
+        ),
+      )
+
+      const result = await evaluateComponentApis({
+        component: createComponent({ errorApi }),
+        formulaContext,
+        data,
+        req: new Request('http://localhost:3000'),
+        apiCache: {},
+        updateApiCache: () => {},
+      })
+
+      expect(result).toEqual({
+        errorApi: {
+          data: null,
+          isLoading: false,
+          error: { message: 'flagged' },
+          response: {
+            status: 200,
+            performance: {
+              requestStart: 1000,
+              responseStart: 1000,
+              responseEnd: 1000,
+            },
+          },
+        },
+      })
+
+      const redirectApi = new ToddleApiV2(
+        {
+          name: 'redirectApi',
+          version: 2,
+          type: 'http',
+          url: valueFormula('https://example.com/redirect'),
+          method: ApiMethod.GET,
+          inputs: {},
+          autoFetch: valueFormula(true),
+          redirectRules: {
+            rule1: {
+              index: 0,
+              formula: pathFormula([
+                'Apis',
+                'redirectApi',
+                'response',
+                'headers',
+                'x-redirect-path',
+              ]),
+            },
+          },
+          server: {
+            ssr: {
+              enabled: { formula: valueFormula(true) },
+              serializedHeaders: [],
+            },
+          },
+        },
+        'redirectApi',
+        {},
+      )
+
+      spyFetch.mockImplementation(
+        mockFetch(
+          async () =>
+            new Response(JSON.stringify({ ok: true }), {
+              status: 200,
+              headers: {
+                'content-type': 'application/json',
+                'x-redirect-path': '/target',
+              },
+            }),
+        ),
+      )
+
+      let caughtRedirect: RedirectError['redirect'] | undefined
+      try {
+        await evaluateComponentApis({
+          component: createComponent({ redirectApi }),
+          formulaContext,
+          data,
+          req: new Request('http://localhost:3000/page'),
+          apiCache: {},
+          updateApiCache: () => {},
+        })
+      } catch (e) {
+        if (e instanceof RedirectError) {
+          caughtRedirect = e.redirect
+        }
+      }
+
+      expect(caughtRedirect).toEqual({
+        url: new URL('http://localhost:3000/target'),
+        statusCode: 302,
+        componentName: 'TestComponent',
+        apiName: 'redirectApi',
+      })
+    })
+
+    it('applies serializedHeaders filtering on response body parse errors', async () => {
+      const mockApi = new ToddleApiV2(
+        {
+          name: 'badJsonApi',
+          version: 2,
+          type: 'http',
+          url: valueFormula('https://example.com/bad'),
+          method: ApiMethod.GET,
+          inputs: {},
+          autoFetch: valueFormula(true),
+          server: {
+            ssr: {
+              enabled: { formula: valueFormula(true) },
+              serializedHeaders: [],
+            },
+          },
+        },
+        'badJsonApi',
+        {},
+      )
+
+      const { formulaContext, data } = createTestFormulaContext()
+      spyFetch.mockImplementation(
+        mockFetch(
+          async () =>
+            new Response('not-json', {
+              status: 200,
+              headers: {
+                'content-type': 'application/json',
+                'x-secret': 'sensitive',
+              },
+            }),
+        ),
+      )
+
+      const result = await evaluateComponentApis({
+        component: createComponent({ badJsonApi: mockApi }),
+        formulaContext,
+        data,
+        req: new Request('http://localhost:3000'),
+        apiCache: {},
+        updateApiCache: () => {},
+      })
+
+      expect(result['badJsonApi']?.response).toEqual({
+        status: 500,
+      })
+    })
+
+    it('deduplicates shared cache keys without filter info and merges allowed headers per consumer', async () => {
+      const apiA = new ToddleApiV2(
+        {
+          name: 'apiA',
+          version: 2,
+          type: 'http',
+          url: valueFormula('https://example.com/shared'),
+          method: ApiMethod.GET,
+          inputs: {},
+          autoFetch: valueFormula(true),
+          server: {
+            ssr: {
+              enabled: { formula: valueFormula(true) },
+              serializedHeaders: [],
+            },
+          },
+        },
+        'apiA',
+        {},
+      )
+
+      const apiB = new ToddleApiV2(
+        {
+          name: 'apiB',
+          version: 2,
+          type: 'http',
+          url: valueFormula('https://example.com/shared'),
+          method: ApiMethod.GET,
+          inputs: {},
+          autoFetch: valueFormula(true),
+          server: {
+            ssr: {
+              enabled: { formula: valueFormula(true) },
+              serializedHeaders: ['x-total-count'],
+            },
+          },
+        },
+        'apiB',
+        {},
+      )
+
+      const { formulaContext, data } = createTestFormulaContext()
+      let fetchCount = 0
+      spyFetch.mockImplementation(
+        mockFetch(async () => {
+          fetchCount++
+          return new Response(JSON.stringify({ shared: true }), {
+            status: 200,
+            headers: {
+              'content-type': 'application/json',
+              'x-total-count': '99',
+              'x-secret': 'sensitive',
+            },
+          })
+        }),
+      )
+
+      const apiCache: ApiCache = {}
+      const recordedCacheCalls: Array<{
+        key: string
+        serializedHeaders?: string[] | null
+      }> = []
+      const updateApiCache = (
+        key: string,
+        value: ApiStatus,
+        serializedHeaders?: string[] | null,
+      ) => {
+        apiCache[key] = value
+        recordedCacheCalls.push({ key, serializedHeaders })
+      }
+
+      const resultA = await evaluateComponentApis({
+        component: createComponent({ apiA }),
+        formulaContext,
+        data,
+        req: new Request('http://localhost:3000'),
+        apiCache,
+        updateApiCache,
+      })
+
+      const resultB = await evaluateComponentApis({
+        component: createComponent({ apiB }),
+        formulaContext,
+        data,
+        req: new Request('http://localhost:3000'),
+        apiCache,
+        updateApiCache,
+      })
+
+      const expectedCacheKey = String(
+        requestHash(new URL('https://example.com/shared'), {
+          method: ApiMethod.GET,
+          headers: new Headers(),
+        }),
+      )
+
+      expect({ fetchCount, resultA, resultB, recordedCacheCalls }).toEqual({
+        fetchCount: 1,
+        resultA: {
+          apiA: {
+            data: { shared: true },
+            isLoading: false,
+            error: null,
+            response: {
+              status: 200,
+              performance: {
+                requestStart: 1000,
+                responseStart: 1000,
+                responseEnd: 1000,
+              },
+            },
+          },
+        },
+        resultB: {
+          apiB: {
+            data: { shared: true },
+            isLoading: false,
+            error: null,
+            response: {
+              status: 200,
+              headers: {
+                'x-total-count': '99',
+              },
+              performance: {
+                requestStart: 1000,
+                responseStart: 1000,
+                responseEnd: 1000,
+              },
+            },
+          },
+        },
+        recordedCacheCalls: [
+          { key: expectedCacheKey, serializedHeaders: [] },
+          { key: expectedCacheKey, serializedHeaders: ['x-total-count'] },
+        ],
+      })
+    })
   })
 })
