@@ -1,14 +1,14 @@
 import type {
   ApiStatus,
   Component,
-  ComponentAPI,
   ComponentData,
   FormulaContext,
   LegacyApiStatus,
-  Nullable,
 } from '@nordcraft/core'
 import { isDefined, mapObject, ToddleComponent } from '@nordcraft/core'
 import type { ProjectFiles, SsrFormulaHandler } from '../ssr.types'
+
+export { sortApiEntries } from '@nordcraft/core'
 
 export type ApiCache = Record<string, ApiStatus>
 
@@ -25,28 +25,6 @@ export type ApiEvaluator = (args: {
     LegacyApiStatus | (ApiStatus & { inputs?: Record<string, unknown> })
   >
 >
-
-const compareApiDependencies = (
-  a: Nullable<ComponentAPI>,
-  b: Nullable<ComponentAPI>,
-) => {
-  if (!isDefined(a)) {
-    return 1
-  }
-  if (!isDefined(b)) {
-    return -1
-  }
-  const isADependentOnB = a.dependsOn?.includes(b.name) ?? false
-  const isBDependentOnA = b.dependsOn?.includes(a.name) ?? false
-  if (isADependentOnB === isBDependentOnA) {
-    return 0
-  }
-  // 1 means A goes last - hence B is evaluated before A
-  return isADependentOnB ? 1 : -1
-}
-
-export const sortApiEntries = (apis: Array<[string, Nullable<ComponentAPI>]>) =>
-  [...apis].sort(([_, a], [__, b]) => compareApiDependencies(a, b))
 
 export const processComponentApis = <T extends Component>(
   component: T,
