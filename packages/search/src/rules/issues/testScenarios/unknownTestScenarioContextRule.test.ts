@@ -72,6 +72,12 @@ describe('unknownTestScenarioContextRule', () => {
           scenarioName: 'someScenario',
         },
         fixes: ['delete-test-scenario-reference'],
+        fixInfo: {
+          'delete-test-scenario-reference': {
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        },
       } satisfies IssueResult,
     ])
   })
@@ -134,6 +140,12 @@ describe('unknownTestScenarioContextRule', () => {
           scenarioName: 'someScenario',
         },
         fixes: ['delete-test-scenario-reference'],
+        fixInfo: {
+          'delete-test-scenario-reference': {
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        },
       } satisfies IssueResult,
     ])
   })
@@ -210,6 +222,12 @@ describe('unknownTestScenarioContextRule', () => {
           scenarioName: 'nonExistentScenario',
         },
         fixes: ['delete-test-scenario-reference'],
+        fixInfo: {
+          'delete-test-scenario-reference': {
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        },
       } satisfies IssueResult,
     ])
   })
@@ -285,6 +303,12 @@ describe('unknownTestScenarioContextRule', () => {
           scenarioName: '',
         },
         fixes: ['delete-test-scenario-reference'],
+        fixInfo: {
+          'delete-test-scenario-reference': {
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        },
       } satisfies IssueResult,
     ])
   })
@@ -371,6 +395,12 @@ describe('unknownTestScenarioContextRule', () => {
           scenarioName: 'missingPkgScenario',
         },
         fixes: ['delete-test-scenario-reference'],
+        fixInfo: {
+          'delete-test-scenario-reference': {
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        },
       } satisfies IssueResult,
     ])
   })
@@ -538,6 +568,12 @@ describe('unknownTestScenarioContextRule', () => {
           scenarioName: null,
         },
         fixes: ['delete-test-scenario-reference'],
+        fixInfo: {
+          'delete-test-scenario-reference': {
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        },
       } satisfies IssueResult,
     ])
   })

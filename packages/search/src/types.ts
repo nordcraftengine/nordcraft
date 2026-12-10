@@ -198,6 +198,7 @@ export type IssueResult = {
   level: Level
   details?: any
   fixes?: FixType[]
+  fixInfo?: Partial<Record<FixType, FixInfo>>
   info: ReportedIssueInfo
 }
 
@@ -550,6 +551,13 @@ export type FixType =
   | NoReferenceProjectPackageRuleFix
   | UnknownContextFormulaRuleFix
   | UnknownContextWorkflowRuleFix
+
+export type FixScope = 'instance' | 'component' | 'project'
+
+export interface FixInfo {
+  message: string
+  scopes: FixScope[]
+}
 
 interface ReportedIssueInfo {
   title: string

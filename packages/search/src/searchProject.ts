@@ -8,8 +8,10 @@ import {
 } from '@nordcraft/core'
 import type { ProjectFiles } from '@nordcraft/ssr'
 import { ToddleApiService, ToddleRoute } from '@nordcraft/ssr'
+import { FIX_INFO } from './fixInfo'
 import type {
   ApplicationState,
+  FixInfo,
   FixType,
   IssueResult,
   IssueRule,
@@ -351,7 +353,17 @@ function* visitNode(
               if (rule.level !== undefined) res.level = rule.level
               if (info !== undefined) res.info = info
               if (details !== undefined) res.details = details
-              if (fixes !== undefined) res.fixes = fixes
+              if (fixes !== undefined) {
+                res.fixes = fixes
+                if (fixes.length > 0) {
+                  const fixInfo: Partial<Record<FixType, FixInfo>> = {}
+                  for (let i = 0; i < fixes.length; i++) {
+                    const fixType = fixes[i]
+                    fixInfo[fixType] = FIX_INFO[fixType]
+                  }
+                  res.fixInfo = fixInfo
+                }
+              }
               results.push(res as IssueResult & SearchResult)
             }
           },
