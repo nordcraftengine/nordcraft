@@ -103,6 +103,126 @@ describe('noActionReferenceMetadataRule', () => {
     ] satisfies IssueResult[])
   })
 
+  test('should detect dummyEvent on custom action reference events including falsy values and legacy custom actions without type', () => {
+    const problems = Array.from(
+      searchProject({
+        files: {
+          actions: {
+            OpenEyeDropper: {
+              name: 'OpenEyeDropper',
+              version: 2,
+              variableArguments: false,
+              handler: 'function OpenEyeDropper() {}',
+              events: {
+                change: {
+                  dummyEvent: '#bababa',
+                },
+              },
+            },
+          },
+          components: {
+            myComponent: {
+              name: 'myComponent',
+              nodes: {},
+              events: [
+                {
+                  name: 'onPicked',
+                  dummyEvent: '#bababa',
+                },
+              ],
+              onLoad: {
+                trigger: 'Load',
+                actions: [
+                  {
+                    type: 'Custom',
+                    name: 'OpenEyeDropper',
+                    events: {
+                      change: {
+                        actions: [],
+                        dummyEvent: '#bababa',
+                      },
+                    },
+                  },
+                  {
+                    name: 'observe',
+                    events: {
+                      onInit: {
+                        actions: [],
+                        dummyEvent: null,
+                      },
+                      onEmpty: {
+                        actions: [],
+                        dummyEvent: '',
+                      },
+                      onZero: {
+                        actions: [],
+                        dummyEvent: 0,
+                      },
+                      onFalse: {
+                        actions: [],
+                        dummyEvent: false,
+                      },
+                    },
+                  },
+                ],
+              },
+              formulas: {},
+              apis: {},
+              attributes: {},
+              variables: {},
+            },
+          },
+        },
+        rules: [noActionReferenceMetadataRule],
+      }),
+    )
+
+    expect(problems).toEqual([
+      {
+        path: ['components', 'myComponent', 'onLoad', 'actions', '0'],
+        code: 'no action reference metadata',
+        category: 'Quality',
+        level: 'info',
+        info: {
+          title: 'Action reference has irrelevant metadata',
+          description:
+            'The **OpenEyeDropper** action reference contains copied definition metadata or redundant properties that can be safely removed.',
+        },
+        details: {
+          name: 'OpenEyeDropper',
+        },
+        fixes: [
+          {
+            type: 'remove-action-reference-metadata',
+            message: 'Remove irrelevant action metadata',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
+      },
+      {
+        path: ['components', 'myComponent', 'onLoad', 'actions', '1'],
+        code: 'no action reference metadata',
+        category: 'Quality',
+        level: 'info',
+        info: {
+          title: 'Action reference has irrelevant metadata',
+          description:
+            'The **observe** action reference contains copied definition metadata or redundant properties that can be safely removed.',
+        },
+        details: {
+          name: 'observe',
+        },
+        fixes: [
+          {
+            type: 'remove-action-reference-metadata',
+            message: 'Remove irrelevant action metadata',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
+      },
+    ] satisfies IssueResult[])
+  })
+
   test('should detect extraneous arguments on non-custom actions and redundant trigger on Fetch and TriggerWorkflow callbacks', () => {
     const problems = Array.from(
       searchProject({
@@ -465,6 +585,165 @@ describe('noActionReferenceMetadataRule', () => {
                           },
                           onMessage: {
                             actions: [],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          formulas: {},
+          apis: {},
+          attributes: {},
+          variables: {},
+        },
+      },
+    } satisfies ProjectFiles)
+
+    const remainingProblems = Array.from(
+      searchProject({
+        files: fixedFiles,
+        rules: [noActionReferenceMetadataRule],
+      }),
+    )
+
+    expect(remainingProblems).toEqual([] satisfies IssueResult[])
+  })
+
+  test('should fix dummyEvent across nested custom action events while preserving action and component event definitions', () => {
+    const files: ProjectFiles = {
+      actions: {
+        outerAction: {
+          name: 'outerAction',
+          version: 2,
+          variableArguments: false,
+          handler: 'function outerAction() {}',
+          events: {
+            tick: {
+              dummyEvent: { step: 1 },
+            },
+          },
+        },
+        innerAction: {
+          name: 'innerAction',
+          version: 2,
+          variableArguments: false,
+          handler: 'function innerAction() {}',
+          events: {
+            done: {
+              dummyEvent: 'finished',
+            },
+          },
+        },
+      },
+      components: {
+        myComponent: {
+          name: 'myComponent',
+          nodes: {},
+          events: [{ name: 'completed', dummyEvent: { ok: true } }],
+          workflows: {
+            run: {
+              parameters: [],
+              actions: [
+                {
+                  type: 'Custom',
+                  name: 'outerAction',
+                  events: {
+                    tick: {
+                      dummyEvent: { step: 1 },
+                      actions: [
+                        {
+                          type: 'Custom',
+                          name: 'innerAction',
+                          events: {
+                            done: {
+                              dummyEvent: null,
+                              actions: [
+                                {
+                                  type: 'TriggerEvent',
+                                  event: 'completed',
+                                  data: valueFormula(true),
+                                },
+                              ],
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          formulas: {},
+          apis: {},
+          attributes: {},
+          variables: {},
+        },
+      },
+    }
+
+    const fixedFiles = fixProject({
+      files,
+      rule: noActionReferenceMetadataRule,
+      fixType: 'remove-action-reference-metadata',
+    })
+
+    expect(fixedFiles).toEqual({
+      actions: {
+        outerAction: {
+          name: 'outerAction',
+          version: 2,
+          variableArguments: false,
+          handler: 'function outerAction() {}',
+          events: {
+            tick: {
+              dummyEvent: { step: 1 },
+            },
+          },
+        },
+        innerAction: {
+          name: 'innerAction',
+          version: 2,
+          variableArguments: false,
+          handler: 'function innerAction() {}',
+          events: {
+            done: {
+              dummyEvent: 'finished',
+            },
+          },
+        },
+      },
+      components: {
+        myComponent: {
+          name: 'myComponent',
+          nodes: {},
+          events: [{ name: 'completed', dummyEvent: { ok: true } }],
+          workflows: {
+            run: {
+              parameters: [],
+              actions: [
+                {
+                  type: 'Custom',
+                  name: 'outerAction',
+                  events: {
+                    tick: {
+                      actions: [
+                        {
+                          type: 'Custom',
+                          name: 'innerAction',
+                          events: {
+                            done: {
+                              actions: [
+                                {
+                                  type: 'TriggerEvent',
+                                  event: 'completed',
+                                  data: valueFormula(true),
+                                },
+                              ],
+                            },
                           },
                         },
                       ],
