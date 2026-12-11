@@ -29,7 +29,11 @@ export const namedComponentWorkflowRule: IssueRule<
     })
   },
   fixes: {
-    'rename-named-component-workflow': renameNamedComponentWorkflowFix,
+    'rename-named-component-workflow': {
+      fix: renameNamedComponentWorkflowFix,
+      message: 'Remove name property',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

@@ -29,7 +29,11 @@ export const noReferenceProjectFormulaRule: IssueRule<
     })
   },
   fixes: {
-    'delete-project-formula': removeFromPathFix,
+    'delete-project-formula': {
+      fix: removeFromPathFix,
+      message: 'Delete the project formula',
+      scopes: ['instance', 'project'],
+    },
   },
 }
 

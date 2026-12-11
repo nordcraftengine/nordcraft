@@ -41,7 +41,11 @@ export const unknownFetchInputRule: IssueRule<
     }
   },
   fixes: {
-    'delete-fetch-input': deleteUnknownFetchInputFix,
+    'delete-fetch-input': {
+      fix: deleteUnknownFetchInputFix,
+      message: 'Delete the input override',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

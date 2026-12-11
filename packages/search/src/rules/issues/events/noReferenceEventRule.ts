@@ -52,7 +52,11 @@ export const noReferenceEventRule: IssueRule<{ name: string }, ComponentEvent> =
       })
     },
     fixes: {
-      'delete-event': removeFromPathFix,
+      'delete-event': {
+        fix: removeFromPathFix,
+        message: 'Delete the event',
+        scopes: ['instance', 'component', 'project'],
+      },
     },
   }
 

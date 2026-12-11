@@ -7,16 +7,18 @@ import {
   isApiError,
   isDefined,
   isJsonHeader,
+  isLegacyApi,
   isTextHeader,
   mapHeadersToObject,
   REDIRECT_STATUS_CODES,
   requestHash,
+  sortApiEntries,
   toBoolean,
-  ToddleApiV2,
   validateUrl,
   type ApiMethod,
   type ApiParserMode,
   type ApiPerformance,
+  type ApiRequest,
   type ApiStatus,
   type LegacyApiStatus,
   type RedirectStatusCode,
@@ -24,7 +26,6 @@ import {
 import {
   applyTemplateValues,
   sanitizeProxyHeaders,
-  sortApiEntries,
   type ApiCache,
   type ApiEvaluator,
 } from '@nordcraft/ssr'
@@ -38,18 +39,19 @@ export const evaluateComponentApis: ApiEvaluator = async ({
   updateApiCache,
 }) => {
   // We only support v2 APIs in this function
-  const sortedApis: [string, ToddleApiV2<string>][] = []
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  sortApiEntries(Object.entries(component.apis ?? {})).forEach(
-    ([key, api]) => api instanceof ToddleApiV2 && sortedApis.push([key, api]),
-  )
+  const sortedApis: [string, ApiRequest][] = []
+  sortApiEntries(Object.entries(component.apis ?? {})).forEach(([key, api]) => {
+    if (isDefined(api) && !isLegacyApi(api)) {
+      sortedApis.push([key, api])
+    }
+  })
 
   // Sort APIs to improve the chance of APIs depending on each other being fetched in the correct order
   const independentApiResponses: Record<string, ApiStatus> = Object.fromEntries(
     await Promise.all(
       // Evaluate independent API requests in parallel
       sortedApis
-        .filter(([_, api]) => api.dependsOn.length === 0)
+        .filter(([_, api]) => (api.dependsOn?.length ?? 0) === 0)
         .map(async ([name, api]) => {
           const { response, cacheKey } = await fetchApi({
             api,
@@ -71,7 +73,7 @@ export const evaluateComponentApis: ApiEvaluator = async ({
     ...independentApiResponses,
   }
   const dependentApis = sortedApis.filter(
-    ([_, api]) => api.dependsOn.length > 0,
+    ([_, api]) => (api.dependsOn?.length ?? 0) > 0,
   )
   const dependentApiResponses: Record<string, LegacyApiStatus | ApiStatus> = {}
   for (const [_, api] of dependentApis) {
@@ -107,7 +109,7 @@ const fetchApi = async ({
   apiCache,
   componentName,
 }: {
-  api: ToddleApiV2<string>
+  api: ApiRequest
   formulaContext: FormulaContext
   data: ComponentData
   req: Request
@@ -230,7 +232,7 @@ const fetchApiV2 = async ({
   originalRequest,
   componentName,
 }: {
-  api: ToddleApiV2<string>
+  api: ApiRequest
   formulaContext: FormulaContext
   data: ComponentData
   req: Request

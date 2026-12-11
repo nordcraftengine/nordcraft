@@ -37,7 +37,11 @@ export const unknownComponentAttributeRule: IssueRule<
     }
   },
   fixes: {
-    'delete-component-attribute': removeFromPathFix,
+    'delete-component-attribute': {
+      fix: removeFromPathFix,
+      message: 'Delete the attribute',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

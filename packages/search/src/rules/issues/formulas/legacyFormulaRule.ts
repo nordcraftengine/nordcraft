@@ -37,7 +37,11 @@ export const legacyFormulaRule: IssueRule<
     })
   },
   fixes: {
-    'replace-legacy-formula': replaceLegacyFormula,
+    'replace-legacy-formula': {
+      fix: replaceLegacyFormula,
+      message: 'Replace the legacy formula with the modern version',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

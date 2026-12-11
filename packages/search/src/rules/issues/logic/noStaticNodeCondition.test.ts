@@ -43,7 +43,13 @@ describe('noStaticNodeCondition', () => {
     expect(problems[0].details).toEqual({
       result: true,
     })
-    expect(problems[0].fixes).toEqual(['remove-condition'])
+    expect(problems[0].fixes).toEqual([
+      {
+        type: 'remove-condition',
+        message: 'Remove unnecessary show/hide',
+        scopes: ['instance', 'component', 'project'],
+      },
+    ])
     expect(problems[0].path).toEqual([
       'components',
       'test',

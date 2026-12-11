@@ -1,9 +1,14 @@
 import type {
+  ApiRequest,
+  ApiStatus,
+  Component,
   ComponentData,
   FormulaContext,
+  LegacyComponentAPI,
   ToddleServerEnv,
 } from '@nordcraft/core'
 import { ApiMethod, ToddleApiV2, valueFormula } from '@nordcraft/core'
+import { processComponentApis } from '@nordcraft/ssr'
 import { beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { evaluateComponentApis, RedirectError } from './api'
 
@@ -481,6 +486,219 @@ describe('evaluateComponentApis', () => {
         'http://localhost:3000/login',
       )
       expect(redirectError.redirect.statusCode).toBe(307)
+    }
+  })
+
+  it('should evaluate plain v2 ApiRequest objects from processComponentApis and skip legacy APIs', async () => {
+    const nowSpy = spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    try {
+      const getPostsApi: ApiRequest = {
+        name: 'getPosts',
+        version: 2,
+        type: 'http',
+        url: valueFormula('https://example.com/posts'),
+        method: ApiMethod.GET,
+        inputs: {},
+        autoFetch: valueFormula(true),
+        server: {
+          ssr: {
+            enabled: { formula: valueFormula(true) },
+          },
+        },
+      }
+      const getAuthorApi: ApiRequest = {
+        name: 'getAuthor',
+        version: 2,
+        type: 'http',
+        url: valueFormula('https://example.com/authors'),
+        queryParams: {
+          authorId: {
+            formula: {
+              type: 'path',
+              path: ['Apis', 'getPosts', 'data', 'authorId'],
+            },
+          },
+        },
+        method: ApiMethod.GET,
+        inputs: {},
+        autoFetch: valueFormula(true),
+        server: {
+          ssr: {
+            enabled: { formula: valueFormula(true) },
+          },
+        },
+      }
+      const legacyApi: LegacyComponentAPI = {
+        name: 'legacyApi',
+        type: 'REST',
+        url: valueFormula('https://example.com/legacy'),
+        method: 'GET',
+        autoFetch: valueFormula(true),
+      }
+      const rawComponent: Component = {
+        name: 'HomePage',
+        nodes: {},
+        apis: {
+          getPosts: getPostsApi,
+          getAuthor: getAuthorApi,
+          legacyApi,
+        },
+      }
+      const processedComponent = processComponentApis(rawComponent, {
+        components: { HomePage: rawComponent },
+      })
+
+      const { formulaContext, data } = createTestFormulaContext()
+      const fetchedUrls: string[] = []
+      const apiCache: Record<string, ApiStatus> = {}
+
+      spyFetch.mockImplementation(
+        Object.assign(
+          async (input: Request | string | URL) => {
+            const url = input instanceof Request ? input.url : String(input)
+            fetchedUrls.push(url)
+            if (url === 'https://example.com/posts') {
+              return new Response(JSON.stringify({ authorId: 'author-42' }), {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+              })
+            }
+            if (url === 'https://example.com/authors?authorId=author-42') {
+              return new Response(JSON.stringify({ name: 'Ada' }), {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+              })
+            }
+            return new Response('Not Found', { status: 404 })
+          },
+          { preconnect: () => {} },
+        ),
+      )
+
+      const result = await evaluateComponentApis({
+        component: processedComponent,
+        formulaContext,
+        data,
+        req: new Request('http://localhost:3000'),
+        apiCache,
+        updateApiCache: (key, value) => {
+          apiCache[key] = value
+        },
+      })
+
+      const expectedPostsStatus: ApiStatus = {
+        data: { authorId: 'author-42' },
+        isLoading: false,
+        error: null,
+        response: {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          performance: {
+            requestStart: 1_700_000_000_000,
+            responseStart: 1_700_000_000_000,
+            responseEnd: 1_700_000_000_000,
+          },
+        },
+      }
+      const expectedAuthorStatus: ApiStatus = {
+        data: { name: 'Ada' },
+        isLoading: false,
+        error: null,
+        response: {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          performance: {
+            requestStart: 1_700_000_000_000,
+            responseStart: 1_700_000_000_000,
+            responseEnd: 1_700_000_000_000,
+          },
+        },
+      }
+
+      expect({
+        fetchedUrls,
+        result,
+        cachedValues: Object.values(apiCache),
+      }).toEqual({
+        fetchedUrls: [
+          'https://example.com/posts',
+          'https://example.com/authors?authorId=author-42',
+        ],
+        result: {
+          getPosts: expectedPostsStatus,
+          getAuthor: expectedAuthorStatus,
+        },
+        cachedValues: [expectedPostsStatus, expectedAuthorStatus],
+      })
+    } finally {
+      nowSpy.mockRestore()
+    }
+  })
+
+  it('should evaluate plain v2 ApiRequest objects even when dependsOn is undefined', async () => {
+    const nowSpy = spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    try {
+      const plainApi: ApiRequest = {
+        name: 'getPosts',
+        version: 2,
+        type: 'http',
+        url: valueFormula('https://example.com/posts'),
+        method: ApiMethod.GET,
+        inputs: {},
+        autoFetch: valueFormula(true),
+        server: {
+          ssr: {
+            enabled: { formula: valueFormula(true) },
+          },
+        },
+      }
+      const component: Component = {
+        name: 'HomePage',
+        nodes: {},
+        apis: {
+          getPosts: plainApi,
+        },
+      }
+      const { formulaContext, data } = createTestFormulaContext()
+
+      spyFetch.mockImplementation(
+        Object.assign(
+          async () =>
+            new Response(JSON.stringify({ ok: true }), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          { preconnect: () => {} },
+        ),
+      )
+
+      const result = await evaluateComponentApis({
+        component,
+        formulaContext,
+        data,
+        req: new Request('http://localhost:3000'),
+        apiCache: {},
+        updateApiCache: () => {},
+      })
+
+      expect(result).toEqual({
+        getPosts: {
+          data: { ok: true },
+          isLoading: false,
+          error: null,
+          response: {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+            performance: {
+              requestStart: 1_700_000_000_000,
+              responseStart: 1_700_000_000_000,
+              responseEnd: 1_700_000_000_000,
+            },
+          },
+        },
+      })
+    } finally {
+      nowSpy.mockRestore()
     }
   })
 })

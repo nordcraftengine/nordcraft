@@ -117,7 +117,7 @@ describe('noReferenceContextWorkflowRule', () => {
       noReferenceContextWorkflowRule.fixes?.[
         'remove-context-workflow-subscription'
       ]
-    const fixResult = fix?.({
+    const fixResult = fix?.fix({
       data: {
         files,
         path: ['components', 'consumer'],
@@ -166,7 +166,7 @@ describe('noReferenceContextWorkflowRule', () => {
       noReferenceContextWorkflowRule.fixes?.[
         'remove-context-workflow-subscription'
       ]
-    const fixResult = fix?.({
+    const fixResult = fix?.fix({
       data: {
         files,
         path: ['components', 'consumer'],
