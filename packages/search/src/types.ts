@@ -36,6 +36,7 @@ import type {
 } from '@nordcraft/ssr'
 import type { Delta } from 'jsondiffpatch'
 import type { LegacyActionRuleFix } from './rules/issues/actions/legacyActionRule'
+import type { NoActionEventDummyEventRuleFix } from './rules/issues/actions/noActionEventDummyEventRule'
 import type { NoActionReferenceMetadataRuleFix } from './rules/issues/actions/noActionReferenceMetadataRule'
 import type { NoReferenceProjectActionRuleFix } from './rules/issues/actions/noReferenceProjectActionRule'
 import type { UnknownActionArgumentRuleFix } from './rules/issues/actions/unknownActionArgumentRule'
@@ -103,6 +104,7 @@ export type Code =
   | 'legacy theme'
   | 'named component formula'
   | 'named component workflow'
+  | 'no action event dummy event'
   | 'no action reference metadata'
   | 'no apply formula test value'
   | 'no context consumers'
@@ -529,6 +531,7 @@ export type FixType =
   | LegacyActionRuleFix
   | LegacyFormulaRuleFix
   | LegacyStyleVariableRuleFix
+  | NoActionEventDummyEventRuleFix
   | NoActionReferenceMetadataRuleFix
   | NoApplyFormulaTestValueRuleFix
   | NoContextFormulaArgumentsRuleFix

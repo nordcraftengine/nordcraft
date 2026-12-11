@@ -428,7 +428,11 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
                     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
                     eventValue
                       ? {
-                          ...omitKeys(eventValue, ['description', 'trigger']),
+                          ...omitKeys(eventValue, [
+                            'description',
+                            'dummyEvent',
+                            'trigger',
+                          ]),
                           actions: (eventValue.actions ?? []).map(
                             removeActionTestData,
                           ),

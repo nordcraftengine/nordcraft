@@ -72,7 +72,7 @@ describe('noApplyFormulaTestValueRule', () => {
         fixes: [
           {
             type: 'remove-apply-formula-test-value',
-            message: 'Remove irrelevant testValue',
+            message: 'Remove testValue property',
             scopes: ['instance', 'component', 'project'],
           },
         ],
@@ -162,7 +162,7 @@ describe('noApplyFormulaTestValueRule', () => {
         fixes: [
           {
             type: 'remove-apply-formula-test-value',
-            message: 'Remove irrelevant testValue',
+            message: 'Remove testValue property',
             scopes: ['instance', 'component', 'project'],
           },
         ],
@@ -190,7 +190,7 @@ describe('noApplyFormulaTestValueRule', () => {
         fixes: [
           {
             type: 'remove-apply-formula-test-value',
-            message: 'Remove irrelevant testValue',
+            message: 'Remove testValue property',
             scopes: ['instance', 'component', 'project'],
           },
         ],
@@ -296,7 +296,7 @@ describe('noApplyFormulaTestValueRule', () => {
         fixes: [
           {
             type: 'remove-apply-formula-test-value',
-            message: 'Remove irrelevant testValue',
+            message: 'Remove testValue property',
             scopes: ['instance', 'component', 'project'],
           },
         ],
@@ -322,7 +322,7 @@ describe('noApplyFormulaTestValueRule', () => {
         fixes: [
           {
             type: 'remove-apply-formula-test-value',
-            message: 'Remove irrelevant testValue',
+            message: 'Remove testValue property',
             scopes: ['instance', 'component', 'project'],
           },
         ],
@@ -348,7 +348,7 @@ describe('noApplyFormulaTestValueRule', () => {
         fixes: [
           {
             type: 'remove-apply-formula-test-value',
-            message: 'Remove irrelevant testValue',
+            message: 'Remove testValue property',
             scopes: ['instance', 'component', 'project'],
           },
         ],

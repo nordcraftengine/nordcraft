@@ -495,6 +495,68 @@ describe('removeTestData', () => {
       cleanedComponent.nodes.root.events.Change.actions[0].arguments,
     ).toBeUndefined()
   })
+  test('it removes dummyEvent from custom action events', () => {
+    const cleanedComponent = removeTestData({
+      name: 'test',
+      variables: {},
+      nodes: {},
+      attributes: {},
+      apis: {},
+      onLoad: {
+        trigger: 'onLoad',
+        actions: [
+          {
+            type: 'Custom',
+            name: 'OpenEyeDropper',
+            events: {
+              change: {
+                dummyEvent: '#bababa',
+                actions: [
+                  {
+                    type: 'Custom',
+                    name: 'InnerAction',
+                    events: {
+                      done: {
+                        dummyEvent: { ok: true },
+                        actions: [],
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    })
+    expect(cleanedComponent).toEqual({
+      name: 'test',
+      onLoad: {
+        trigger: 'onLoad',
+        actions: [
+          {
+            type: 'Custom',
+            name: 'OpenEyeDropper',
+            events: {
+              change: {
+                actions: [
+                  {
+                    type: 'Custom',
+                    name: 'InnerAction',
+                    events: {
+                      done: {
+                        actions: [],
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    })
+  })
   test('it removes copied definition metadata and redundant callback triggers from actions', () => {
     const cleanedComponent = removeTestData({
       name: 'test',
