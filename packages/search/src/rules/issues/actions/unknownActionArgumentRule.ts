@@ -54,7 +54,11 @@ export const unknownActionArgumentRule: IssueRule<
     }
   },
   fixes: {
-    'delete-unknown-action-argument': removeFromPathFix,
+    'delete-unknown-action-argument': {
+      fix: removeFromPathFix,
+      message: 'Delete the argument',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

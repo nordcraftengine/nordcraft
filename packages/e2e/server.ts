@@ -5,7 +5,11 @@ import { initIsEqual } from '@nordcraft/ssr/dist/rendering/equals'
 import { Hono } from 'hono'
 import { timing } from 'hono/timing'
 import path from 'node:path'
-import { API_RESPONSE_DELAY_MS, API_RESPONSE_ITEMS } from './fixtures/constants'
+import {
+  API_RESPONSE_DELAY_MS,
+  API_RESPONSE_ITEMS,
+  SSR_API_FILES_PATH,
+} from './fixtures/constants'
 import { createCustomCode, loadFixtures } from './fixtures/loader'
 
 initIsEqual()
@@ -161,6 +165,12 @@ const server = Bun.serve({
 
     if (pathname.endsWith('.css')) {
       return new Response('', { headers: { 'Content-Type': 'text/css' } })
+    }
+
+    if (pathname === SSR_API_FILES_PATH) {
+      return Response.json({
+        items: API_RESPONSE_ITEMS,
+      })
     }
 
     if (pathname === '/api/files') {

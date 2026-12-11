@@ -93,7 +93,11 @@ export const noReferenceApiRule: IssueRule<void, ComponentAPINode> = {
     })
   },
   fixes: {
-    'delete-api': removeFromPathFix,
+    'delete-api': {
+      fix: removeFromPathFix,
+      message: 'Delete the API',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

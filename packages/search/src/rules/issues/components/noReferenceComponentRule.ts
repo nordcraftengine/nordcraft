@@ -32,7 +32,11 @@ export const noReferenceComponentRule: IssueRule<void, ComponentNode> = {
     })
   },
   fixes: {
-    'delete-component': removeFromPathFix,
+    'delete-component': {
+      fix: removeFromPathFix,
+      message: 'Delete the component',
+      scopes: ['instance', 'project'],
+    },
   },
 }
 

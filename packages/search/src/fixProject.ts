@@ -106,7 +106,7 @@ const countFixableIssues = ({
     state,
   }) as Generator<IssueResult>
   for (const result of results) {
-    if (result.fixes?.includes(fixType)) {
+    if (result.fixes?.some((fix) => fix.type === fixType)) {
       count += 1
     }
   }

@@ -44,7 +44,11 @@ export const legacyActionRule: IssueRule<
     }
   },
   fixes: {
-    'replace-legacy-action': replaceLegacyAction,
+    'replace-legacy-action': {
+      fix: replaceLegacyAction,
+      message: 'Replace the legacy action with the modern version',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

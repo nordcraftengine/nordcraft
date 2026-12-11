@@ -30,7 +30,11 @@ export const legacyStyleVariableRule: IssueRule<
     })
   },
   fixes: {
-    'replace-legacy-style-variable': replaceLegacyStyleVariable,
+    'replace-legacy-style-variable': {
+      fix: replaceLegacyStyleVariable,
+      message: 'Replace with a CSS variable',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

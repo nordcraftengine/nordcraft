@@ -32,7 +32,11 @@ export const unknownApiServiceRule: IssueRule<
     })
   },
   fixes: {
-    'delete-api-service-reference': removeFromPathFix,
+    'delete-api-service-reference': {
+      fix: removeFromPathFix,
+      message: 'Delete the Service reference',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

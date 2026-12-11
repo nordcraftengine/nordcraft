@@ -43,7 +43,11 @@ export const noReferenceVariableRule: IssueRule<void, ComponentVariableNode> = {
     })
   },
   fixes: {
-    'delete-variable': removeFromPathFix,
+    'delete-variable': {
+      fix: removeFromPathFix,
+      message: 'Delete the variable',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

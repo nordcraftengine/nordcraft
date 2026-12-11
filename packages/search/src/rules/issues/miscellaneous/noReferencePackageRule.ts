@@ -65,7 +65,11 @@ export const noReferenceProjectPackageRule: IssueRule<
     })
   },
   fixes: {
-    'uninstall-package': removeFromPathFix,
+    'uninstall-package': {
+      fix: removeFromPathFix,
+      message: 'Uninstall package',
+      scopes: ['instance', 'project'],
+    },
   },
 }
 

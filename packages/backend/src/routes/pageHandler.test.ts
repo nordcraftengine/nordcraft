@@ -1,18 +1,19 @@
 import { getConnInfo } from '@hono/bun'
-import type { FormulaHandlerV2 } from '@nordcraft/core'
+import type { FormulaHandlerV2, PageStateData } from '@nordcraft/core'
+import { PAGE_STATE_SCRIPT_ID, requestHash } from '@nordcraft/core'
 import type {
   ProjectFiles,
   ProjectFilesWithCustomCode,
   ToddleProject,
 } from '@nordcraft/ssr'
 import { generateComponentFile, splitRoutes } from '@nordcraft/ssr'
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { getApp } from '../app'
 
-describe('backend SSR project JS formula evaluation', () => {
-  test('evaluates v2 project JS formulas from __project__/project.json via components/<name>.js during SSR', async () => {
+describe('backend SSR template project rendering', () => {
+  test('evaluates v2 project JS formulas and serializes SSR API responses from __project__/project.json', async () => {
     const projectJsonPath = path.resolve(
       import.meta.dir,
       '../../__project__/project.json',
@@ -26,6 +27,33 @@ describe('backend SSR project JS formula evaluation', () => {
       files: rawProject.files,
       project: rawProject.project,
     })
+
+    const wowApiUrl = 'https://owen-wilson-wow-api.onrender.com/wows/random'
+    const wowApiPayload = [
+      {
+        movie: 'Cars',
+        year: 2006,
+        director: 'John Lasseter',
+      },
+    ]
+    const fetchedUrls: string[] = []
+    const nowSpy = spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
+      Object.assign(
+        async (input: Request | string | URL) => {
+          const url = input instanceof Request ? input.url : String(input)
+          fetchedUrls.push(url)
+          if (url === wowApiUrl) {
+            return new Response(JSON.stringify(wowApiPayload), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            })
+          }
+          return new Response('Not Found', { status: 404 })
+        },
+        { preconnect: () => {} },
+      ),
+    )
 
     const tempDir = fs.mkdtempSync(
       path.join(import.meta.dir, '.tmp-component-module-'),
@@ -68,17 +96,57 @@ describe('backend SSR project JS formula evaluation', () => {
       const jsFormulaMatch = html.match(
         /<span[^>]*data-node-id="lCgA10rmUvQnTvxZqCfjI"[^>]*>([^<]*)<\/span>/,
       )
+      const ssrApiMatch = html.match(
+        /<span[^>]*data-node-id="wnZL1kvMevNKga0XZwmKE"[^>]*>([^<]*)<\/span>/,
+      )
+      const stateMatch = html.match(
+        new RegExp(
+          `<script[^>]*id="${PAGE_STATE_SCRIPT_ID}"[^>]*>([\\s\\S]*?)<\\/script>`,
+        ),
+      )
+      const parsedState = stateMatch?.[1]
+        ? (JSON.parse(stateMatch[1]) as PageStateData)
+        : null
+      const expectedCacheKey = String(
+        requestHash(new URL(wowApiUrl), {
+          method: 'GET',
+          headers: new Headers(),
+        }),
+      )
 
       expect({
         status: res.status,
         standardFormulaNodeText: standardFormulaMatch?.[1],
         jsFormulaNodeText: jsFormulaMatch?.[1],
+        ssrApiNodeText: ssrApiMatch?.[1],
+        fetchedUrls,
+        serializedApis: parsedState?.pageState.Apis,
       }).toEqual({
         status: 200,
         standardFormulaNodeText: '42',
         jsFormulaNodeText: '24',
+        ssrApiNodeText: 'Cars from 2006 (John Lasseter)',
+        fetchedUrls: [wowApiUrl],
+        serializedApis: {
+          [expectedCacheKey]: {
+            data: wowApiPayload,
+            isLoading: false,
+            error: null,
+            response: {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+              performance: {
+                requestStart: 1_700_000_000_000,
+                responseStart: 1_700_000_000_000,
+                responseEnd: 1_700_000_000_000,
+              },
+            },
+          },
+        },
       })
     } finally {
+      fetchSpy.mockRestore()
+      nowSpy.mockRestore()
       fs.rmSync(tempDir, { recursive: true, force: true })
     }
   })

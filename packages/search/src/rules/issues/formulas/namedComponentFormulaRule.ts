@@ -29,7 +29,11 @@ export const namedComponentFormulaRule: IssueRule<
     })
   },
   fixes: {
-    'rename-named-component-formula': renameNamedComponentFormulaFix,
+    'rename-named-component-formula': {
+      fix: renameNamedComponentFormulaFix,
+      message: 'Remove name property',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

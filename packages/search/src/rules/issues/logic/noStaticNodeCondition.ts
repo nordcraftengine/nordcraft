@@ -55,14 +55,22 @@ export const noStaticNodeCondition: IssueRule<
     }
   },
   fixes: {
-    'remove-condition': removeFromPathFix,
-    'remove-node': (({ data: { path, ...data } }) =>
-      removeNodeFromPathFix({
-        data: {
-          path: path.slice(0, -1),
-          ...data,
-        },
-      })) as FixFunction<NodeType>,
+    'remove-condition': {
+      fix: removeFromPathFix,
+      message: 'Remove unnecessary show/hide',
+      scopes: ['instance', 'component', 'project'],
+    },
+    'remove-node': {
+      fix: (({ data: { path, ...data } }) =>
+        removeNodeFromPathFix({
+          data: {
+            path: path.slice(0, -1),
+            ...data,
+          },
+        })) as FixFunction<NodeType>,
+      message: 'Remove the node',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 
