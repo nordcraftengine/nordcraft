@@ -557,6 +557,108 @@ describe('removeTestData', () => {
       },
     })
   })
+  test('it removes copied definition metadata and redundant callback triggers from actions', () => {
+    const cleanedComponent = removeTestData({
+      name: 'test',
+      variables: {},
+      nodes: {},
+      attributes: {},
+      apis: {},
+      onLoad: {
+        trigger: 'onLoad',
+        actions: [
+          {
+            type: 'Custom',
+            name: 'MyAction',
+            handler: 'function MyAction() {}',
+            handlerRaw: 'function MyAction() {}',
+            exported: true,
+            key: 'MyAction',
+            '__recent-file': true,
+            deprecated: false,
+            superceededBy: 'Other',
+            events: {
+              done: {
+                description: 'Fired on completion',
+                trigger: 'done',
+                actions: [],
+              },
+            },
+          },
+          {
+            type: 'Fetch',
+            api: 'users',
+            inputs: {},
+            arguments: null,
+            onSuccess: {
+              trigger: 'onSuccess',
+              actions: [],
+            },
+            onError: {
+              trigger: 'onError',
+              actions: [],
+            },
+            onMessage: {
+              trigger: 'onMessage',
+              actions: [],
+            },
+          },
+          {
+            type: 'TriggerWorkflow',
+            workflow: 'wf',
+            parameters: {},
+            arguments: null,
+            callbacks: {
+              onDone: {
+                trigger: 'onDone',
+                actions: [],
+              },
+            },
+          },
+        ],
+      },
+    })
+    expect(cleanedComponent).toEqual({
+      name: 'test',
+      onLoad: {
+        trigger: 'onLoad',
+        actions: [
+          {
+            type: 'Custom',
+            name: 'MyAction',
+            events: {
+              done: {
+                actions: [],
+              },
+            },
+          },
+          {
+            type: 'Fetch',
+            api: 'users',
+            inputs: {},
+            onSuccess: {
+              actions: [],
+            },
+            onError: {
+              actions: [],
+            },
+            onMessage: {
+              actions: [],
+            },
+          },
+          {
+            type: 'TriggerWorkflow',
+            workflow: 'wf',
+            callbacks: {
+              onDone: {
+                actions: [],
+              },
+            },
+          },
+        ],
+      },
+    })
+  })
   test('it removes top-level testValue from workflows', () => {
     const cleanedComponent = removeTestData({
       name: 'test',
