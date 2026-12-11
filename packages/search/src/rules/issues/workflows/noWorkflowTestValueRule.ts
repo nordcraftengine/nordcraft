@@ -31,7 +31,11 @@ export const noWorkflowTestValueRule: IssueRule<
     })
   },
   fixes: {
-    'remove-workflow-test-value': removeWorkflowTestValue,
+    'remove-workflow-test-value': {
+      fix: removeWorkflowTestValue,
+      message: 'Remove testValue property',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

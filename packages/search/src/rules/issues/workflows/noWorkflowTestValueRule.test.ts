@@ -49,7 +49,13 @@ describe('noWorkflowTestValueRule', () => {
         details: {
           name: 'resetCount',
         },
-        fixes: ['remove-workflow-test-value'],
+        fixes: [
+          {
+            type: 'remove-workflow-test-value',
+            message: 'Remove testValue property',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
     ] satisfies IssueResult[])
   })
@@ -108,7 +114,13 @@ describe('noWorkflowTestValueRule', () => {
             'The **Display Workflow** workflow has an irrelevant top-level `testValue` property. Test values only belong on workflow parameters and callbacks and can be safely removed.',
         },
         details: { name: 'Display Workflow' },
-        fixes: ['remove-workflow-test-value'],
+        fixes: [
+          {
+            type: 'remove-workflow-test-value',
+            message: 'Remove testValue property',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
       {
         path: ['components', 'myComponent', 'workflows', 'withEmpty'],
@@ -121,7 +133,13 @@ describe('noWorkflowTestValueRule', () => {
             'The **withEmpty** workflow has an irrelevant top-level `testValue` property. Test values only belong on workflow parameters and callbacks and can be safely removed.',
         },
         details: { name: 'withEmpty' },
-        fixes: ['remove-workflow-test-value'],
+        fixes: [
+          {
+            type: 'remove-workflow-test-value',
+            message: 'Remove testValue property',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
       {
         path: ['components', 'myComponent', 'workflows', 'withZero'],
@@ -134,7 +152,13 @@ describe('noWorkflowTestValueRule', () => {
             'The **withZero** workflow has an irrelevant top-level `testValue` property. Test values only belong on workflow parameters and callbacks and can be safely removed.',
         },
         details: { name: 'withZero' },
-        fixes: ['remove-workflow-test-value'],
+        fixes: [
+          {
+            type: 'remove-workflow-test-value',
+            message: 'Remove testValue property',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
       {
         path: ['components', 'myComponent', 'workflows', 'withFalse'],
@@ -147,7 +171,13 @@ describe('noWorkflowTestValueRule', () => {
             'The **withFalse** workflow has an irrelevant top-level `testValue` property. Test values only belong on workflow parameters and callbacks and can be safely removed.',
         },
         details: { name: 'withFalse' },
-        fixes: ['remove-workflow-test-value'],
+        fixes: [
+          {
+            type: 'remove-workflow-test-value',
+            message: 'Remove testValue property',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
     ] satisfies IssueResult[])
   })
