@@ -20,13 +20,15 @@ import type {
 } from './component.types'
 import { isPageComponent } from './isPageComponent'
 
+export type ComponentItemSection = keyof Pick<
+  Component,
+  'variables' | 'formulas' | 'workflows' | 'apis'
+>
+
 /**
  * A variable, formula, workflow or API of a component, as [section, key]
  */
-export type ComponentItem = [
-  'variables' | 'formulas' | 'workflows' | 'apis',
-  string,
-]
+export type ComponentItem = [ComponentItemSection, string]
 
 const isStdLibName = (name: string) => name.startsWith(BUILTIN_PREFIX)
 
@@ -171,7 +173,7 @@ export class ToddleComponent<Handler> {
    * workflows by provider key.
    */
   itemDependencies(items: ComponentItem[]) {
-    const found = {
+    const found: Record<ComponentItemSection, Set<string>> = {
       variables: new Set<string>(),
       formulas: new Set<string>(),
       workflows: new Set<string>(),
