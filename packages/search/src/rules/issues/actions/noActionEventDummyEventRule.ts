@@ -31,7 +31,11 @@ export const noActionEventDummyEventRule: IssueRule<
     })
   },
   fixes: {
-    'remove-action-event-dummy-event': removeActionEventDummyEvent,
+    'remove-action-event-dummy-event': {
+      fix: removeActionEventDummyEvent,
+      message: 'Remove dummyEvent property',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

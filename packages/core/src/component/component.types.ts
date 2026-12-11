@@ -344,8 +344,6 @@ export interface CustomActionArgument {
 
 export interface ActionModelActions {
   actions?: Nullable<ActionModel[]>
-  // @deprecated - dummyEvent only belongs on action definitions, not action call sites
-  dummyEvent?: unknown
 }
 
 export interface CustomActionModel {
@@ -357,7 +355,15 @@ export interface CustomActionModel {
   group?: Nullable<unknown>
   data?: Nullable<string | number | boolean | Formula>
   arguments?: Nullable<Partial<CustomActionArgument[]>>
-  events?: Nullable<Record<string, ActionModelActions>>
+  events?: Nullable<
+    Record<
+      string,
+      ActionModelActions & {
+        /** @deprecated - dummyEvent only belongs on action definitions, not action call sites */
+        dummyEvent?: unknown
+      }
+    >
+  >
   version?: Nullable<2 | never>
   label?: Nullable<string>
 }

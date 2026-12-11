@@ -98,7 +98,13 @@ describe('noActionEventDummyEventRule', () => {
         details: {
           name: 'change',
         },
-        fixes: ['remove-action-event-dummy-event'],
+        fixes: [
+          {
+            type: 'remove-action-event-dummy-event',
+            message: 'Remove dummyEvent property',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
     ] satisfies IssueResult[])
   })
@@ -168,7 +174,13 @@ describe('noActionEventDummyEventRule', () => {
             'The **onInit** event handler on **observe** has an irrelevant `dummyEvent` property. Dummy events are only used on action definitions and can be safely removed.',
         },
         details: { name: 'onInit' },
-        fixes: ['remove-action-event-dummy-event'],
+        fixes: [
+          {
+            type: 'remove-action-event-dummy-event',
+            message: 'Remove dummyEvent property',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
       {
         path: [
@@ -189,7 +201,13 @@ describe('noActionEventDummyEventRule', () => {
             'The **onEmpty** event handler on **observe** has an irrelevant `dummyEvent` property. Dummy events are only used on action definitions and can be safely removed.',
         },
         details: { name: 'onEmpty' },
-        fixes: ['remove-action-event-dummy-event'],
+        fixes: [
+          {
+            type: 'remove-action-event-dummy-event',
+            message: 'Remove dummyEvent property',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
       {
         path: [
@@ -210,7 +228,13 @@ describe('noActionEventDummyEventRule', () => {
             'The **onZero** event handler on **observe** has an irrelevant `dummyEvent` property. Dummy events are only used on action definitions and can be safely removed.',
         },
         details: { name: 'onZero' },
-        fixes: ['remove-action-event-dummy-event'],
+        fixes: [
+          {
+            type: 'remove-action-event-dummy-event',
+            message: 'Remove dummyEvent property',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
       {
         path: [
@@ -231,7 +255,13 @@ describe('noActionEventDummyEventRule', () => {
             'The **onFalse** event handler on **observe** has an irrelevant `dummyEvent` property. Dummy events are only used on action definitions and can be safely removed.',
         },
         details: { name: 'onFalse' },
-        fixes: ['remove-action-event-dummy-event'],
+        fixes: [
+          {
+            type: 'remove-action-event-dummy-event',
+            message: 'Remove dummyEvent property',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
     ] satisfies IssueResult[])
   })
