@@ -4,8 +4,8 @@ import { findProblems } from './findProblems'
 import { ISSUE_RULES } from './rules/issues/issueRules.index'
 import type { FindProblemsResponse, IssueResult } from './types'
 
-describe('findProblems fixInfo', () => {
-  test('embeds fixInfo for single-fix issues and omits it for non-fixable issues', () => {
+describe('findProblems fixes', () => {
+  test('embeds fix message and scopes for single-fix issues and omits fixes for non-fixable issues', () => {
     const files: ProjectFiles = {
       themes: {
         Default: {
@@ -89,13 +89,13 @@ describe('findProblems fixInfo', () => {
             details: {
               property: 'max-width',
             },
-            fixes: ['delete-style-property'],
-            fixInfo: {
-              'delete-style-property': {
+            fixes: [
+              {
+                type: 'delete-style-property',
                 message: 'Delete the style property',
                 scopes: ['instance', 'component', 'project'],
               },
-            },
+            ],
           } satisfies IssueResult,
           {
             path: ['components', 'Page', 'nodes', 'img'],
@@ -112,7 +112,7 @@ describe('findProblems fixInfo', () => {
     ])
   })
 
-  test('embeds fixInfo for all fixes on multi-fix issues with distinct scopes', () => {
+  test('embeds fix message and scopes for all fixes on multi-fix issues with distinct scopes', () => {
     const files: ProjectFiles = {
       themes: {
         Default: {
@@ -184,24 +184,25 @@ describe('findProblems fixInfo', () => {
             details: {
               name: '--missing-color',
             },
-            fixes: ['add-to-theme', 'add-to-root-node'],
-            fixInfo: {
-              'add-to-theme': {
+            fixes: [
+              {
+                type: 'add-to-theme',
                 message: 'Add CSS variable to theme',
                 scopes: ['instance', 'component', 'project'],
               },
-              'add-to-root-node': {
+              {
+                type: 'add-to-root-node',
                 message: 'Add CSS variable to the root node',
                 scopes: ['instance', 'component'],
               },
-            },
+            ],
           } satisfies IssueResult,
         ],
       },
     ])
   })
 
-  test('embeds project-scoped fixInfo for unused component issues', () => {
+  test('embeds project-scoped fix info for unused component issues', () => {
     const files: ProjectFiles = {
       themes: {
         Default: {
@@ -250,20 +251,20 @@ describe('findProblems fixInfo', () => {
               description:
                 '**Component** is never used by any page or component. Consider removing it.',
             },
-            fixes: ['delete-component'],
-            fixInfo: {
-              'delete-component': {
+            fixes: [
+              {
+                type: 'delete-component',
                 message: 'Delete the component',
                 scopes: ['instance', 'project'],
               },
-            },
+            ],
           } satisfies IssueResult,
         ],
       },
     ])
   })
 
-  test('embeds rule-specific fixInfo for duplicate default test scenario issues', () => {
+  test('embeds rule-specific fix info for duplicate default test scenario issues', () => {
     const files: ProjectFiles = {
       themes: {
         Default: {
@@ -336,13 +337,13 @@ describe('findProblems fixInfo', () => {
             details: {
               scenarioKey: 'second',
             },
-            fixes: ['delete-test-scenario-reference'],
-            fixInfo: {
-              'delete-test-scenario-reference': {
+            fixes: [
+              {
+                type: 'delete-test-scenario-reference',
                 message: 'Remove default flag',
                 scopes: ['instance', 'component', 'project'],
               },
-            },
+            ],
           } satisfies IssueResult,
         ],
       },

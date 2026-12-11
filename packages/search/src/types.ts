@@ -197,8 +197,7 @@ export type IssueResult = {
   category: Category
   level: Level
   details?: any
-  fixes?: FixType[]
-  fixInfo?: Partial<Record<FixType, FixInfo>>
+  fixes?: IssueFix[]
   info: ReportedIssueInfo
 }
 
@@ -557,6 +556,10 @@ export type FixScope = 'instance' | 'component' | 'project'
 export interface FixInfo {
   message: string
   scopes: FixScope[]
+}
+
+export interface IssueFix extends FixInfo {
+  type: FixType
 }
 
 export interface FixDefinition<

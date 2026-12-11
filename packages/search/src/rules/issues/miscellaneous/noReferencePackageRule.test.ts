@@ -276,7 +276,13 @@ describe('fix noReferenceProjectPackageRule', () => {
 
     expect(problems).toHaveLength(1)
     expect(problems[0].code).toBe('no-reference project package')
-    expect(problems[0].fixes).toEqual(['uninstall-package'])
+    expect(problems[0].fixes).toEqual([
+      {
+        type: 'uninstall-package',
+        message: 'Uninstall package',
+        scopes: ['instance', 'project'],
+      },
+    ])
 
     const fixedProject = fixProject({
       files: project,
