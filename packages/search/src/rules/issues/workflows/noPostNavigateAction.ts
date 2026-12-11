@@ -41,19 +41,21 @@ export const noPostNavigateAction: IssueRule<
     }
   },
   fixes: {
-    'delete-following-actions': ({
-      data: { path, files },
-    }: FixFunctionArgs<ActionModelNode>) => {
-      const actionsArrayPath = path.slice(0, -1)
-      const actions = get(files, actionsArrayPath)
-      const actionIndex = path.at(-1)
-      if (actionIndex === undefined || !Array.isArray(actions)) {
-        return
-      }
-      return {
-        path: actionsArrayPath,
-        value: actions.slice(0, Number(actionIndex) + 1),
-      }
+    'delete-following-actions': {
+      fix: ({ data: { path, files } }: FixFunctionArgs<ActionModelNode>) => {
+        const actionsArrayPath = path.slice(0, -1)
+        const actions = get(files, actionsArrayPath)
+        const actionIndex = path.at(-1)
+        if (actionIndex === undefined || !Array.isArray(actions)) {
+          return
+        }
+        return {
+          path: actionsArrayPath,
+          value: actions.slice(0, Number(actionIndex) + 1),
+        }
+      },
+      message: 'Delete the following actions',
+      scopes: ['instance', 'component', 'project'],
     },
   },
 }

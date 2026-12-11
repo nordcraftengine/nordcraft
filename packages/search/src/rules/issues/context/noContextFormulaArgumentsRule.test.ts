@@ -45,7 +45,13 @@ describe('noContextFormulaArgumentsRule', () => {
     expect(problems[0].details).toEqual({
       formulaName: 'testFormula',
     })
-    expect(problems[0].fixes).toEqual(['remove-context-formula-arguments'])
+    expect(problems[0].fixes).toEqual([
+      {
+        type: 'remove-context-formula-arguments',
+        message: 'Remove context formula inputs',
+        scopes: ['instance', 'component', 'project'],
+      },
+    ])
   })
 
   test('should detect exposed formula using formulaKey when name is not provided', () => {

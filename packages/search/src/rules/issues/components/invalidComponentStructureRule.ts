@@ -114,7 +114,11 @@ export const invalidComponentStructureRule: IssueRule<
     })
   },
   fixes: {
-    'change-data-type': changeDataTypeFix,
+    'change-data-type': {
+      fix: changeDataTypeFix,
+      message: 'Correct the data type',
+      scopes: ['instance'],
+    },
   },
 }
 

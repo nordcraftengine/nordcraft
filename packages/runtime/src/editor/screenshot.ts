@@ -1,4 +1,5 @@
 /* eslint-disable no-console */
+import type { Nullable, TestScenario } from '@nordcraft/core'
 import { domToCanvas, waitUntilLoad } from 'modern-screenshot'
 import { postMessageToEditor } from './postMessageToEditor'
 import { waitForViewportWidth } from './viewportWidth'
@@ -8,52 +9,69 @@ import { waitForViewportWidth } from './viewportWidth'
 // timeout.
 const SCREENSHOT_TIMEOUT_MS = 5000
 
-export const captureScreenshot = async (data: {
+export interface CaptureScreenshotRequest {
   id: string
   viewportWidth?: number
-}) => {
-  const { id, viewportWidth } = data
+  previewState?: Nullable<TestScenario>
+}
+
+export interface CaptureScreenshotOptions {
+  applyPreviewState?: (previewState: Nullable<TestScenario>) => () => void
+}
+
+let screenshotQueue: Promise<void> = Promise.resolve()
+const queuedScreenshotIds = new Set<string>()
+
+const executeCaptureScreenshot = async (
+  data: CaptureScreenshotRequest,
+  options?: CaptureScreenshotOptions,
+) => {
+  const { id, viewportWidth, previewState } = data
   let disableTransitionsStyle: HTMLStyleElement | null = null
   // Set only if we actually ask the editor to resize, so we can ask
   // it to put the width back afterwards - we can't rely on the
   // editor's own restore logic getting this right.
   let widthToRestore: number | null = null
-  // modern-screenshot waits for every <img> in the document to load before
-  // cloning. Off-screen lazy images never load, so each would stall the
-  // capture for the full timeout. Switch them to eager for the capture.
-  const lazyImages = Array.from(
-    document.querySelectorAll<HTMLImageElement>('img[loading="lazy"]'),
-  )
+  let restorePreviewState: (() => void) | null = null
+  let lazyImages: HTMLImageElement[] = []
   try {
-    if (viewportWidth !== undefined) {
-      if (window.innerWidth !== viewportWidth) {
-        // We can't resize our own <iframe> element from in here - the
-        // preview iframe is cross-origin/sandboxed from the editor, so
-        // `window.frameElement` isn't accessible. Ask the editor to
-        // resize the actual iframe instead, then wait for the
-        // resulting native `resize` event rather than requiring an
-        // explicit reply.
-        widthToRestore = window.innerWidth
-        postMessageToEditor({
-          type: 'requestViewportWidth',
-          width: viewportWidth,
-        })
-        await waitForViewportWidth(viewportWidth)
-      }
-
-      // The editor's resize may have triggered CSS transitions on
-      // responsive layout changes; disable them so we capture the
-      // resting state at this width rather than a half-finished
-      // transition frame.
+    const shouldStabilizeLayout =
+      viewportWidth !== undefined || previewState !== undefined
+    if (shouldStabilizeLayout) {
+      // Viewport resizes and preview state changes can trigger CSS transitions
+      // or animations; disable them so we capture the resting state rather
+      // than a half-finished transition frame.
       disableTransitionsStyle = document.createElement('style')
       disableTransitionsStyle.textContent =
         '*, *::before, *::after { transition: none !important; animation: none !important; }'
       document.head.appendChild(disableTransitionsStyle)
+    }
 
-      // Let layout settle at the new width before capturing -
+    if (previewState !== undefined && options?.applyPreviewState) {
+      restorePreviewState = options.applyPreviewState(previewState)
+    }
+
+    if (viewportWidth !== undefined && window.innerWidth !== viewportWidth) {
+      // We can't resize our own <iframe> element from in here - the
+      // preview iframe is cross-origin/sandboxed from the editor, so
+      // `window.frameElement` isn't accessible. Ask the editor to
+      // resize the actual iframe instead, then wait for the
+      // resulting native `resize` event rather than requiring an
+      // explicit reply.
+      widthToRestore = window.innerWidth
+      postMessageToEditor({
+        type: 'requestViewportWidth',
+        width: viewportWidth,
+      })
+      await waitForViewportWidth(viewportWidth)
+    }
+
+    if (shouldStabilizeLayout) {
+      // Let DOM updates and layout settle before measuring and capturing -
       // getComputedStyle (used internally by domToCanvas) forces a
-      // synchronous layout flush, but a frame gives any resize-driven
-      // JS (ResizeObserver, matchMedia listeners, etc.) a chance to run.
+      // synchronous layout flush, but a frame gives reactive updates and
+      // resize-driven JS (ResizeObserver, matchMedia listeners, etc.) a
+      // chance to run.
       await new Promise(requestAnimationFrame)
     }
 
@@ -61,6 +79,13 @@ export const captureScreenshot = async (data: {
     // view) by walking the DOM/computed styles rather than capturing the
     // screen, so content below the fold is still included.
     const target = document.documentElement
+    // modern-screenshot waits for every <img> in the document to load before
+    // cloning. Off-screen lazy images never load, so each would stall the
+    // capture for the full timeout. Query after previewState is applied so
+    // any conditionally revealed images are switched to eager too.
+    lazyImages = Array.from(
+      document.querySelectorAll<HTMLImageElement>('img[loading="lazy"]'),
+    )
     for (const img of lazyImages) {
       img.loading = 'eager'
     }
@@ -95,6 +120,7 @@ export const captureScreenshot = async (data: {
     for (const img of lazyImages) {
       img.loading = 'lazy'
     }
+    restorePreviewState?.()
     disableTransitionsStyle?.remove()
     if (widthToRestore !== null) {
       postMessageToEditor({
@@ -108,4 +134,23 @@ export const captureScreenshot = async (data: {
       }
     }
   }
+}
+
+export const captureScreenshot = (
+  data: CaptureScreenshotRequest,
+  options?: CaptureScreenshotOptions,
+) => {
+  if (queuedScreenshotIds.has(data.id)) {
+    return screenshotQueue
+  }
+  queuedScreenshotIds.add(data.id)
+  const run = screenshotQueue.then(async () => {
+    try {
+      await executeCaptureScreenshot(data, options)
+    } finally {
+      queuedScreenshotIds.delete(data.id)
+    }
+  })
+  screenshotQueue = run.catch(() => {})
+  return run
 }

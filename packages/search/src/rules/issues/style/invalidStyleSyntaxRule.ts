@@ -140,7 +140,11 @@ export const invalidStyleSyntaxRule: IssueRule<
     }
   },
   fixes: {
-    'delete-style-property': removeFromPathFix,
+    'delete-style-property': {
+      fix: removeFromPathFix,
+      message: 'Delete the style property',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

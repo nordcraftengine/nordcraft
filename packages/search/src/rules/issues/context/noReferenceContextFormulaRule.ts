@@ -79,7 +79,11 @@ export const noReferenceContextFormulaRule: IssueRule<
     })
   },
   fixes: {
-    'remove-context-formula-subscription': removeContextFormulaSubscription,
+    'remove-context-formula-subscription': {
+      fix: removeContextFormulaSubscription,
+      message: 'Remove context subscription',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

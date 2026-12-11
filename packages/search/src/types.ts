@@ -55,6 +55,7 @@ import type { UnknownContextFormulaRuleFix } from './rules/issues/context/unknow
 import type { NoReferenceEventRuleFix } from './rules/issues/events/noReferenceEventRule'
 import type { LegacyFormulaRuleFix } from './rules/issues/formulas/legacyFormulaRule'
 import type { NamedComponentFormulaRuleFix } from './rules/issues/formulas/namedComponentFormulaRule'
+import type { NoApplyFormulaTestValueRuleFix } from './rules/issues/formulas/noApplyFormulaTestValueRule'
 import type { NoReferenceComponentFormulaRuleFix } from './rules/issues/formulas/noReferenceComponentFormulaRule'
 import type { NoReferenceProjectFormulaRuleFix } from './rules/issues/formulas/noReferenceProjectFormulaRule'
 import type { NoStaticNodeConditionRuleFix } from './rules/issues/logic/noStaticNodeCondition'
@@ -103,6 +104,7 @@ export type Code =
   | 'named component formula'
   | 'named component workflow'
   | 'no action event dummy event'
+  | 'no apply formula test value'
   | 'no context consumers'
   | 'no context formula arguments'
   | 'no post navigate action'
@@ -199,7 +201,7 @@ export type IssueResult = {
   category: Category
   level: Level
   details?: any
-  fixes?: FixType[]
+  fixes?: IssueFix[]
   info: ReportedIssueInfo
 }
 
@@ -528,6 +530,7 @@ export type FixType =
   | LegacyFormulaRuleFix
   | LegacyStyleVariableRuleFix
   | NoActionEventDummyEventRuleFix
+  | NoApplyFormulaTestValueRuleFix
   | NoContextFormulaArgumentsRuleFix
   | NoPostNavigateActionRuleFix
   | NoReferenceAnimationRuleFix
@@ -554,6 +557,24 @@ export type FixType =
   | UnknownContextFormulaRuleFix
   | UnknownContextWorkflowRuleFix
 
+export type FixScope = 'instance' | 'component' | 'project'
+
+export interface FixInfo {
+  message: string
+  scopes: FixScope[]
+}
+
+export interface IssueFix extends FixInfo {
+  type: FixType
+}
+
+export interface FixDefinition<
+  Data extends NodeType,
+  Details = unknown,
+> extends FixInfo {
+  fix: FixFunction<Data, Details>
+}
+
 interface ReportedIssueInfo {
   title: string
   description: string
@@ -578,7 +599,7 @@ export interface IssueRule<
     data: V,
     state?: ApplicationState | undefined,
   ) => void
-  fixes?: Partial<Record<FixType, FixFunction<N, T>>>
+  fixes?: Partial<Record<FixType, FixDefinition<N, T>>>
 }
 
 export interface SearchRule<T = unknown, V extends NodeType = NodeType> {

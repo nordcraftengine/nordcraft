@@ -49,7 +49,11 @@ export const noReferenceApiServiceRule: IssueRule<
     })
   },
   fixes: {
-    'delete-api-service': removeFromPathFix,
+    'delete-api-service': {
+      fix: removeFromPathFix,
+      message: 'Delete the API Service',
+      scopes: ['instance', 'project'],
+    },
   },
 }
 

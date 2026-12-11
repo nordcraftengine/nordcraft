@@ -39,7 +39,11 @@ export const noContextFormulaArgumentsRule: IssueRule<
     })
   },
   fixes: {
-    'remove-context-formula-arguments': removeContextFormulaArguments,
+    'remove-context-formula-arguments': {
+      fix: removeContextFormulaArguments,
+      message: 'Remove context formula inputs',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

@@ -33,7 +33,11 @@ export const unknownActionEventRule: IssueRule<
     }
   },
   fixes: {
-    'delete-unknown-action-event': removeFromPathFix,
+    'delete-unknown-action-event': {
+      fix: removeFromPathFix,
+      message: 'Delete the event',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

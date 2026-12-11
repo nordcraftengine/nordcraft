@@ -186,8 +186,16 @@ export const unknownCSSVariableRule: IssueRule<
     }
   },
   fixes: {
-    'add-to-theme': addToThemeFix,
-    'add-to-root-node': addToRootNodeFix,
+    'add-to-theme': {
+      fix: addToThemeFix,
+      message: 'Add CSS variable to theme',
+      scopes: ['instance', 'component', 'project'],
+    },
+    'add-to-root-node': {
+      fix: addToRootNodeFix,
+      message: 'Add CSS variable to the root node',
+      scopes: ['instance', 'component'],
+    },
   },
 }
 
