@@ -77,6 +77,10 @@ export const unknownTestScenarioContextRule: IssueRule<
     }
   },
   fixes: {
-    'delete-test-scenario-reference': removeFromPathFix,
+    'delete-test-scenario-reference': {
+      fix: removeFromPathFix,
+      message: 'Delete the test scenario reference',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }

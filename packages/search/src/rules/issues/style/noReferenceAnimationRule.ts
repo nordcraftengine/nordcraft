@@ -45,7 +45,11 @@ export const noReferenceAnimationRule: IssueRule<unknown, AnimationNode> = {
     })
   },
   fixes: {
-    'delete-animation': removeFromPathFix,
+    'delete-animation': {
+      fix: removeFromPathFix,
+      message: 'Delete the animation data',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

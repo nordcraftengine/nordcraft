@@ -41,7 +41,11 @@ export const unknownContextWorkflowRule: IssueRule<
     })
   },
   fixes: {
-    'add-context-subscription': addContextSubscription,
+    'add-context-subscription': {
+      fix: addContextSubscription,
+      message: 'Subscribe to context',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

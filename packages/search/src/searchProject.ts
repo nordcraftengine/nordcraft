@@ -11,6 +11,7 @@ import { ToddleApiService, ToddleRoute } from '@nordcraft/ssr'
 import type {
   ApplicationState,
   FixType,
+  IssueFix,
   IssueResult,
   IssueRule,
   NodeType,
@@ -329,12 +330,13 @@ function* visitNode(
         rule.visit(
           ({ path: reportPath, details, fixes, info }) => {
             if (context.fixOptions) {
+              const ruleFix = rule.fixes?.[context.fixOptions.fixType]
               if (
                 !fixedFiles &&
                 fixes?.includes(context.fixOptions.fixType) &&
-                rule.fixes?.[context.fixOptions.fixType]
+                ruleFix
               ) {
-                const ruleFixes = rule.fixes[context.fixOptions.fixType]?.({
+                const ruleFixes = ruleFix.fix({
                   data: { ...data, files: context.files, path: reportPath },
                   details,
                   state: context.state,
@@ -351,7 +353,23 @@ function* visitNode(
               if (rule.level !== undefined) res.level = rule.level
               if (info !== undefined) res.info = info
               if (details !== undefined) res.details = details
-              if (fixes !== undefined) res.fixes = fixes
+              if (fixes !== undefined) {
+                const resolvedFixes: IssueFix[] = []
+                for (let i = 0; i < fixes.length; i++) {
+                  const fixType = fixes[i]
+                  const def = rule.fixes?.[fixType]
+                  if (def) {
+                    resolvedFixes.push({
+                      type: fixType,
+                      message: def.message,
+                      scopes: def.scopes,
+                    })
+                  }
+                }
+                if (resolvedFixes.length > 0) {
+                  res.fixes = resolvedFixes
+                }
+              }
               results.push(res as IssueResult & SearchResult)
             }
           },

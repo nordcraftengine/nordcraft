@@ -71,7 +71,13 @@ describe('unknownTestScenarioContextRule', () => {
           providerName: 'provider',
           scenarioName: 'someScenario',
         },
-        fixes: ['delete-test-scenario-reference'],
+        fixes: [
+          {
+            type: 'delete-test-scenario-reference',
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       } satisfies IssueResult,
     ])
   })
@@ -133,7 +139,13 @@ describe('unknownTestScenarioContextRule', () => {
           providerName: 'missingComponent',
           scenarioName: 'someScenario',
         },
-        fixes: ['delete-test-scenario-reference'],
+        fixes: [
+          {
+            type: 'delete-test-scenario-reference',
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       } satisfies IssueResult,
     ])
   })
@@ -209,7 +221,13 @@ describe('unknownTestScenarioContextRule', () => {
           providerName: 'provider',
           scenarioName: 'nonExistentScenario',
         },
-        fixes: ['delete-test-scenario-reference'],
+        fixes: [
+          {
+            type: 'delete-test-scenario-reference',
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       } satisfies IssueResult,
     ])
   })
@@ -284,7 +302,13 @@ describe('unknownTestScenarioContextRule', () => {
           providerName: 'provider',
           scenarioName: '',
         },
-        fixes: ['delete-test-scenario-reference'],
+        fixes: [
+          {
+            type: 'delete-test-scenario-reference',
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       } satisfies IssueResult,
     ])
   })
@@ -370,7 +394,13 @@ describe('unknownTestScenarioContextRule', () => {
           providerName: 'myPkg/pkgProvider',
           scenarioName: 'missingPkgScenario',
         },
-        fixes: ['delete-test-scenario-reference'],
+        fixes: [
+          {
+            type: 'delete-test-scenario-reference',
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       } satisfies IssueResult,
     ])
   })
@@ -537,7 +567,13 @@ describe('unknownTestScenarioContextRule', () => {
           providerName: 'provider',
           scenarioName: null,
         },
-        fixes: ['delete-test-scenario-reference'],
+        fixes: [
+          {
+            type: 'delete-test-scenario-reference',
+            message: 'Delete the test scenario reference',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       } satisfies IssueResult,
     ])
   })

@@ -38,7 +38,11 @@ export const noReferenceNodeRule: IssueRule<
     }
   },
   fixes: {
-    'delete-orphan-node': removeNodeFromPathFix,
+    'delete-orphan-node': {
+      fix: removeNodeFromPathFix,
+      message: 'Delete the orphan node',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

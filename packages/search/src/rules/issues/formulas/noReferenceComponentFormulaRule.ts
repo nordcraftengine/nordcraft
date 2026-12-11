@@ -97,7 +97,11 @@ export const noReferenceComponentFormulaRule: IssueRule<
     })
   },
   fixes: {
-    'delete-component-formula': removeFromPathFix,
+    'delete-component-formula': {
+      fix: removeFromPathFix,
+      message: 'Delete the formula',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

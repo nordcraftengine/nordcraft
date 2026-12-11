@@ -35,6 +35,10 @@ export const duplicateDefaultTestScenarioRule: IssueRule<
     }
   },
   fixes: {
-    'delete-test-scenario-reference': removeFromPathFix,
+    'delete-test-scenario-reference': {
+      fix: removeFromPathFix,
+      message: 'Remove default flag',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }

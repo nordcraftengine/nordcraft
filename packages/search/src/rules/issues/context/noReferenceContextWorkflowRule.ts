@@ -79,7 +79,11 @@ export const noReferenceContextWorkflowRule: IssueRule<
     })
   },
   fixes: {
-    'remove-context-workflow-subscription': removeContextWorkflowSubscription,
+    'remove-context-workflow-subscription': {
+      fix: removeContextWorkflowSubscription,
+      message: 'Remove context subscription',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

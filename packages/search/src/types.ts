@@ -197,7 +197,7 @@ export type IssueResult = {
   category: Category
   level: Level
   details?: any
-  fixes?: FixType[]
+  fixes?: IssueFix[]
   info: ReportedIssueInfo
 }
 
@@ -551,6 +551,24 @@ export type FixType =
   | UnknownContextFormulaRuleFix
   | UnknownContextWorkflowRuleFix
 
+export type FixScope = 'instance' | 'component' | 'project'
+
+export interface FixInfo {
+  message: string
+  scopes: FixScope[]
+}
+
+export interface IssueFix extends FixInfo {
+  type: FixType
+}
+
+export interface FixDefinition<
+  Data extends NodeType,
+  Details = unknown,
+> extends FixInfo {
+  fix: FixFunction<Data, Details>
+}
+
 interface ReportedIssueInfo {
   title: string
   description: string
@@ -575,7 +593,7 @@ export interface IssueRule<
     data: V,
     state?: ApplicationState | undefined,
   ) => void
-  fixes?: Partial<Record<FixType, FixFunction<N, T>>>
+  fixes?: Partial<Record<FixType, FixDefinition<N, T>>>
 }
 
 export interface SearchRule<T = unknown, V extends NodeType = NodeType> {
