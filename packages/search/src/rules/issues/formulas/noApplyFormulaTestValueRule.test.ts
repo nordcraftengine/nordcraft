@@ -69,7 +69,13 @@ describe('noApplyFormulaTestValueRule', () => {
         details: {
           name: 'formatName',
         },
-        fixes: ['remove-apply-formula-test-value'],
+        fixes: [
+          {
+            type: 'remove-apply-formula-test-value',
+            message: 'Remove irrelevant testValue',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
     ] satisfies IssueResult[])
   })
@@ -153,7 +159,13 @@ describe('noApplyFormulaTestValueRule', () => {
         details: {
           name: 'DisplayFormulaName',
         },
-        fixes: ['remove-apply-formula-test-value'],
+        fixes: [
+          {
+            type: 'remove-apply-formula-test-value',
+            message: 'Remove irrelevant testValue',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
       {
         path: [
@@ -175,7 +187,13 @@ describe('noApplyFormulaTestValueRule', () => {
         details: {
           name: 'missingFormula',
         },
-        fixes: ['remove-apply-formula-test-value'],
+        fixes: [
+          {
+            type: 'remove-apply-formula-test-value',
+            message: 'Remove irrelevant testValue',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
     ] satisfies IssueResult[])
   })
@@ -275,7 +293,13 @@ describe('noApplyFormulaTestValueRule', () => {
             'The **f** apply formula reference has arguments with an irrelevant `testValue` property. Test values are only used on formula definitions and can be safely removed.',
         },
         details: { name: 'f' },
-        fixes: ['remove-apply-formula-test-value'],
+        fixes: [
+          {
+            type: 'remove-apply-formula-test-value',
+            message: 'Remove irrelevant testValue',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
       {
         path: [
@@ -295,7 +319,13 @@ describe('noApplyFormulaTestValueRule', () => {
             'The **f** apply formula reference has arguments with an irrelevant `testValue` property. Test values are only used on formula definitions and can be safely removed.',
         },
         details: { name: 'f' },
-        fixes: ['remove-apply-formula-test-value'],
+        fixes: [
+          {
+            type: 'remove-apply-formula-test-value',
+            message: 'Remove irrelevant testValue',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
       {
         path: [
@@ -315,7 +345,13 @@ describe('noApplyFormulaTestValueRule', () => {
             'The **f** apply formula reference has arguments with an irrelevant `testValue` property. Test values are only used on formula definitions and can be safely removed.',
         },
         details: { name: 'f' },
-        fixes: ['remove-apply-formula-test-value'],
+        fixes: [
+          {
+            type: 'remove-apply-formula-test-value',
+            message: 'Remove irrelevant testValue',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
     ] satisfies IssueResult[])
   })

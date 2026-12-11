@@ -51,7 +51,11 @@ export const noApplyFormulaTestValueRule: IssueRule<
     })
   },
   fixes: {
-    'remove-apply-formula-test-value': removeApplyFormulaTestValue,
+    'remove-apply-formula-test-value': {
+      fix: removeApplyFormulaTestValue,
+      message: 'Remove irrelevant testValue',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

@@ -92,7 +92,13 @@ describe('noActionReferenceMetadataRule', () => {
         details: {
           name: 'OpenCello',
         },
-        fixes: ['remove-action-reference-metadata'],
+        fixes: [
+          {
+            type: 'remove-action-reference-metadata',
+            message: 'Remove irrelevant action metadata',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
     ] satisfies IssueResult[])
   })
@@ -162,7 +168,13 @@ describe('noActionReferenceMetadataRule', () => {
             'The **SetVariable** action reference contains copied definition metadata or redundant properties that can be safely removed.',
         },
         details: { name: 'SetVariable' },
-        fixes: ['remove-action-reference-metadata'],
+        fixes: [
+          {
+            type: 'remove-action-reference-metadata',
+            message: 'Remove irrelevant action metadata',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
       {
         path: ['components', 'myComponent', 'onLoad', 'actions', '1'],
@@ -175,7 +187,13 @@ describe('noActionReferenceMetadataRule', () => {
             'The **Fetch** action reference contains copied definition metadata or redundant properties that can be safely removed.',
         },
         details: { name: 'Fetch' },
-        fixes: ['remove-action-reference-metadata'],
+        fixes: [
+          {
+            type: 'remove-action-reference-metadata',
+            message: 'Remove irrelevant action metadata',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
       {
         path: ['components', 'myComponent', 'onLoad', 'actions', '2'],
@@ -188,7 +206,13 @@ describe('noActionReferenceMetadataRule', () => {
             'The **TriggerWorkflow** action reference contains copied definition metadata or redundant properties that can be safely removed.',
         },
         details: { name: 'TriggerWorkflow' },
-        fixes: ['remove-action-reference-metadata'],
+        fixes: [
+          {
+            type: 'remove-action-reference-metadata',
+            message: 'Remove irrelevant action metadata',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
       },
     ] satisfies IssueResult[])
   })

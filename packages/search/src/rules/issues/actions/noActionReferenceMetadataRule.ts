@@ -118,7 +118,11 @@ export const noActionReferenceMetadataRule: IssueRule<
     })
   },
   fixes: {
-    'remove-action-reference-metadata': removeActionReferenceMetadata,
+    'remove-action-reference-metadata': {
+      fix: removeActionReferenceMetadata,
+      message: 'Remove irrelevant action metadata',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 
