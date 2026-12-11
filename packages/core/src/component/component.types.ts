@@ -344,6 +344,9 @@ export interface CustomActionArgument {
 
 export interface ActionModelActions {
   actions?: Nullable<ActionModel[]>
+  // @deprecated - legacy copied properties that should not be stored on action callbacks/events
+  description?: Nullable<string>
+  trigger?: Nullable<string>
 }
 
 export interface CustomActionModel {
@@ -366,6 +369,14 @@ export interface CustomActionModel {
   >
   version?: Nullable<2 | never>
   label?: Nullable<string>
+  // @deprecated - legacy copied properties from action definitions
+  handler?: Nullable<string>
+  handlerRaw?: Nullable<string>
+  exported?: Nullable<boolean>
+  key?: Nullable<string>
+  '__recent-file'?: Nullable<boolean>
+  deprecated?: Nullable<boolean>
+  superceededBy?: Nullable<string>
 }
 
 export interface SwitchActionModel {
@@ -379,7 +390,7 @@ export interface SwitchActionModel {
   >
   default?: Nullable<ActionModelActions>
   // Should never be set
-  arguments?: never
+  arguments?: Nullable<never>
 }
 
 export interface VariableActionModel {
@@ -387,7 +398,7 @@ export interface VariableActionModel {
   variable: string
   data: Nullable<Formula>
   // Arguments for this action should never be provided, but have been set sometimes
-  arguments?: never
+  arguments?: Nullable<never>
 }
 
 export interface FetchActionModel {
@@ -397,11 +408,15 @@ export interface FetchActionModel {
   onSuccess?: Nullable<ActionModelActions>
   onError?: Nullable<ActionModelActions>
   onMessage?: Nullable<ActionModelActions>
+  // Should never be set
+  arguments?: Nullable<never>
 }
 
 export interface AbortFetchActionModel {
   type: 'AbortFetch'
   api: string
+  // Should never be set
+  arguments?: Nullable<never>
 }
 
 export interface SetURLParameterAction {
@@ -410,13 +425,15 @@ export interface SetURLParameterAction {
   data?: Nullable<Formula>
   historyMode?: Nullable<'replace' | 'push'>
   // Should never be set
-  arguments?: never
+  arguments?: Nullable<never>
 }
 
 export interface SetMultiUrlParameterAction {
   type: 'SetURLParameters'
   parameters: Record<string, Formula>
   historyMode?: Nullable<'replace' | 'push'>
+  // Should never be set
+  arguments?: Nullable<never>
 }
 
 export interface EventActionModel {
@@ -424,7 +441,7 @@ export interface EventActionModel {
   event: string
   data?: Nullable<Formula>
   // Should never be set
-  arguments?: never
+  arguments?: Nullable<never>
 }
 
 export interface WorkflowActionModel {
@@ -432,9 +449,20 @@ export interface WorkflowActionModel {
   workflow: string
   parameters?: Nullable<Record<string, { formula?: Nullable<Formula> }>>
   callbacks?: Nullable<
-    Partial<Record<string, { actions?: Nullable<Partial<ActionModel[]>> }>>
+    Partial<
+      Record<
+        string,
+        {
+          actions?: Nullable<Partial<ActionModel[]>>
+          // @deprecated - redundant trigger name on keyed callback
+          trigger?: Nullable<string>
+        }
+      >
+    >
   >
   contextProvider?: Nullable<string>
+  // Should never be set
+  arguments?: Nullable<never>
 }
 
 export interface WorkflowCallbackActionModel {
@@ -442,7 +470,7 @@ export interface WorkflowCallbackActionModel {
   event: string
   data?: Nullable<Formula>
   // Should never be set
-  arguments?: never
+  arguments?: Nullable<never>
 }
 
 export type ActionModel =

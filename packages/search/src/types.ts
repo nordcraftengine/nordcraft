@@ -37,6 +37,7 @@ import type {
 import type { Delta } from 'jsondiffpatch'
 import type { LegacyActionRuleFix } from './rules/issues/actions/legacyActionRule'
 import type { NoActionEventDummyEventRuleFix } from './rules/issues/actions/noActionEventDummyEventRule'
+import type { NoActionReferenceMetadataRuleFix } from './rules/issues/actions/noActionReferenceMetadataRule'
 import type { NoReferenceProjectActionRuleFix } from './rules/issues/actions/noReferenceProjectActionRule'
 import type { UnknownActionArgumentRuleFix } from './rules/issues/actions/unknownActionArgumentRule'
 import type { UnknownActionEventRuleFix } from './rules/issues/actions/unknownActionEventRule'
@@ -104,6 +105,7 @@ export type Code =
   | 'named component formula'
   | 'named component workflow'
   | 'no action event dummy event'
+  | 'no action reference metadata'
   | 'no apply formula test value'
   | 'no context consumers'
   | 'no context formula arguments'
@@ -530,6 +532,7 @@ export type FixType =
   | LegacyFormulaRuleFix
   | LegacyStyleVariableRuleFix
   | NoActionEventDummyEventRuleFix
+  | NoActionReferenceMetadataRuleFix
   | NoApplyFormulaTestValueRuleFix
   | NoContextFormulaArgumentsRuleFix
   | NoPostNavigateActionRuleFix
