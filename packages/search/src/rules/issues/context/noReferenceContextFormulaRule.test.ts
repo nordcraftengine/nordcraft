@@ -112,7 +112,7 @@ describe('noReferenceContextFormulaRule', () => {
       noReferenceContextFormulaRule.fixes?.[
         'remove-context-formula-subscription'
       ]
-    const fixResult = fix?.({
+    const fixResult = fix?.fix({
       data: {
         files,
         path: ['components', 'consumer'],
@@ -163,7 +163,7 @@ describe('noReferenceContextFormulaRule', () => {
       noReferenceContextFormulaRule.fixes?.[
         'remove-context-formula-subscription'
       ]
-    const fixResult = fix?.({
+    const fixResult = fix?.fix({
       data: {
         files,
         path: ['components', 'consumer'],

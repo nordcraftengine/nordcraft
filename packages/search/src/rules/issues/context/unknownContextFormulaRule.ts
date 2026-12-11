@@ -44,7 +44,11 @@ export const unknownContextFormulaRule: IssueRule<
     })
   },
   fixes: {
-    'add-context-subscription': addContextSubscription,
+    'add-context-subscription': {
+      fix: addContextSubscription,
+      message: 'Subscribe to context',
+      scopes: ['instance', 'component', 'project'],
+    },
   },
 }
 

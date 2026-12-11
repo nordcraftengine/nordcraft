@@ -559,6 +559,13 @@ export interface FixInfo {
   scopes: FixScope[]
 }
 
+export interface FixDefinition<
+  Data extends NodeType,
+  Details = unknown,
+> extends FixInfo {
+  fix: FixFunction<Data, Details>
+}
+
 interface ReportedIssueInfo {
   title: string
   description: string
@@ -583,7 +590,7 @@ export interface IssueRule<
     data: V,
     state?: ApplicationState | undefined,
   ) => void
-  fixes?: Partial<Record<FixType, FixFunction<N, T>>>
+  fixes?: Partial<Record<FixType, FixDefinition<N, T>>>
 }
 
 export interface SearchRule<T = unknown, V extends NodeType = NodeType> {

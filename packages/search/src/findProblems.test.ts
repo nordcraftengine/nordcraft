@@ -1,9 +1,8 @@
 import type { ProjectFiles } from '@nordcraft/ssr'
 import { describe, expect, test } from 'bun:test'
 import { findProblems } from './findProblems'
-import { FIX_INFO } from './fixInfo'
 import { ISSUE_RULES } from './rules/issues/issueRules.index'
-import type { FindProblemsResponse, FixType, IssueResult } from './types'
+import type { FindProblemsResponse, IssueResult } from './types'
 
 describe('findProblems fixInfo', () => {
   test('embeds fixInfo for single-fix issues and omits it for non-fixable issues', () => {
@@ -73,7 +72,7 @@ describe('findProblems fixInfo', () => {
       },
     )
 
-    expect(responses).toEqual([
+    expect(structuredClone(responses)).toEqual([
       {
         id: 'test-1',
         results: [
@@ -168,7 +167,7 @@ describe('findProblems fixInfo', () => {
       },
     )
 
-    expect(responses).toEqual([
+    expect(structuredClone(responses)).toEqual([
       {
         id: 'test-2',
         results: [
@@ -237,7 +236,7 @@ describe('findProblems fixInfo', () => {
       },
     )
 
-    expect(responses).toEqual([
+    expect(structuredClone(responses)).toEqual([
       {
         id: 'test-3',
         results: [
@@ -264,20 +263,112 @@ describe('findProblems fixInfo', () => {
     ])
   })
 
-  test('provides non-empty fixInfo for every fix registered across all issue rules', () => {
-    const missingFixes: string[] = []
+  test('embeds rule-specific fixInfo for duplicate default test scenario issues', () => {
+    const files: ProjectFiles = {
+      themes: {
+        Default: {
+          fonts: [],
+          propertyDefinitions: {},
+        },
+      },
+      formulas: {},
+      components: {
+        Page: {
+          name: 'Page',
+          route: {
+            path: [],
+            query: {},
+            info: {
+              title: { formula: { type: 'value', value: 'Home' } },
+              description: { formula: { type: 'value', value: 'Home page' } },
+            },
+          },
+          nodes: {},
+          formulas: {},
+          apis: {},
+          attributes: {},
+          variables: {},
+          meta: {
+            testScenarios: {
+              first: { isDefault: true },
+              second: { isDefault: true },
+            },
+          },
+        },
+      },
+    }
+
+    const responses: FindProblemsResponse[] = []
+    findProblems(
+      {
+        id: 'test-4',
+        files,
+        options: {
+          batchSize: 'all',
+        },
+      },
+      (response) => {
+        responses.push(response)
+      },
+    )
+
+    expect(structuredClone(responses)).toEqual([
+      {
+        id: 'test-4',
+        results: [
+          {
+            path: [
+              'components',
+              'Page',
+              'meta',
+              'testScenarios',
+              'second',
+              'isDefault',
+            ],
+            code: 'duplicate default test scenario',
+            category: 'Quality',
+            level: 'warning',
+            info: {
+              title: 'Duplicate default test scenario',
+              description:
+                'Multiple test scenarios are marked as default on "Page". Only one scenario should be marked as default.',
+            },
+            details: {
+              scenarioKey: 'second',
+            },
+            fixes: ['delete-test-scenario-reference'],
+            fixInfo: {
+              'delete-test-scenario-reference': {
+                message: 'Remove default flag',
+                scopes: ['instance', 'component', 'project'],
+              },
+            },
+          } satisfies IssueResult,
+        ],
+      },
+    ])
+  })
+
+  test('every fix declared across all issue rules provides fix function, message, and scopes', () => {
+    const invalidFixes: string[] = []
     for (const rule of ISSUE_RULES) {
       if (!rule.fixes) {
         continue
       }
-      for (const fixType of Object.keys(rule.fixes) as FixType[]) {
-        const info = FIX_INFO[fixType]
-        if (!info || info.message.length === 0 || info.scopes.length === 0) {
-          missingFixes.push(`${rule.code}:${fixType}`)
+      for (const [fixType, def] of Object.entries(rule.fixes)) {
+        if (
+          !def ||
+          typeof def.fix !== 'function' ||
+          typeof def.message !== 'string' ||
+          def.message.length === 0 ||
+          !Array.isArray(def.scopes) ||
+          def.scopes.length === 0
+        ) {
+          invalidFixes.push(`${rule.code}:${fixType}`)
         }
       }
     }
 
-    expect(missingFixes).toEqual([])
+    expect(invalidFixes).toEqual([])
   })
 })

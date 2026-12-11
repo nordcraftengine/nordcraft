@@ -26,7 +26,11 @@ export const noReferenceProjectActionRule: IssueRule<void, ProjectActionNode> =
       }
     },
     fixes: {
-      'delete-project-action': removeFromPathFix,
+      'delete-project-action': {
+        fix: removeFromPathFix,
+        message: 'Delete the action',
+        scopes: ['instance', 'project'],
+      },
     },
   }
 

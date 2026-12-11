@@ -44,7 +44,11 @@ export const noReferenceAttributeRule: IssueRule<void, ComponentAttributeNode> =
       })
     },
     fixes: {
-      'delete-attribute': removeFromPathFix,
+      'delete-attribute': {
+        fix: removeFromPathFix,
+        message: 'Delete the attribute',
+        scopes: ['instance', 'component', 'project'],
+      },
     },
   }
 

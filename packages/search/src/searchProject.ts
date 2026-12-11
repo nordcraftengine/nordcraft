@@ -8,7 +8,6 @@ import {
 } from '@nordcraft/core'
 import type { ProjectFiles } from '@nordcraft/ssr'
 import { ToddleApiService, ToddleRoute } from '@nordcraft/ssr'
-import { FIX_INFO } from './fixInfo'
 import type {
   ApplicationState,
   FixInfo,
@@ -331,12 +330,13 @@ function* visitNode(
         rule.visit(
           ({ path: reportPath, details, fixes, info }) => {
             if (context.fixOptions) {
+              const ruleFix = rule.fixes?.[context.fixOptions.fixType]
               if (
                 !fixedFiles &&
                 fixes?.includes(context.fixOptions.fixType) &&
-                rule.fixes?.[context.fixOptions.fixType]
+                ruleFix
               ) {
-                const ruleFixes = rule.fixes[context.fixOptions.fixType]?.({
+                const ruleFixes = ruleFix.fix({
                   data: { ...data, files: context.files, path: reportPath },
                   details,
                   state: context.state,
@@ -355,11 +355,17 @@ function* visitNode(
               if (details !== undefined) res.details = details
               if (fixes !== undefined) {
                 res.fixes = fixes
-                if (fixes.length > 0) {
+                if (fixes.length > 0 && rule.fixes) {
                   const fixInfo: Partial<Record<FixType, FixInfo>> = {}
                   for (let i = 0; i < fixes.length; i++) {
                     const fixType = fixes[i]
-                    fixInfo[fixType] = FIX_INFO[fixType]
+                    const def = rule.fixes[fixType]
+                    if (def) {
+                      fixInfo[fixType] = {
+                        message: def.message,
+                        scopes: def.scopes,
+                      }
+                    }
                   }
                   res.fixInfo = fixInfo
                 }
