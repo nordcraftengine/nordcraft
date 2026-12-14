@@ -659,6 +659,31 @@ describe('removeTestData', () => {
       },
     })
   })
+  test('it removes top-level testValue from workflows', () => {
+    const cleanedComponent = removeTestData({
+      name: 'test',
+      variables: {},
+      nodes: {},
+      attributes: {},
+      apis: {},
+      workflows: {
+        myWorkflow: {
+          parameters: [],
+          actions: [],
+          testValue: '<Event>',
+        },
+      },
+    })
+    expect(cleanedComponent).toEqual({
+      name: 'test',
+      workflows: {
+        myWorkflow: {
+          parameters: [],
+          actions: [],
+        },
+      },
+    })
+  })
   test('it removes the whole meta object from component', () => {
     const cleanedComponent = removeTestData({
       name: 'test',
