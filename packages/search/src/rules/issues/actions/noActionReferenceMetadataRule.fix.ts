@@ -20,6 +20,7 @@ export const IRRELEVANT_CUSTOM_ACTION_ARGUMENT_KEYS = [
 
 export const IRRELEVANT_CUSTOM_ACTION_EVENT_KEYS = [
   'description',
+  'dummyEvent',
   'trigger',
 ] as const
 

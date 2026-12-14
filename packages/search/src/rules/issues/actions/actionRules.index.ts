@@ -1,7 +1,6 @@
 import { createActionNameRule } from './createActionNameRule'
 import { duplicateActionArgumentNameRule } from './duplicateActionArgumentNameRule'
 import { legacyActionRule } from './legacyActionRule'
-import { noActionEventDummyEventRule } from './noActionEventDummyEventRule'
 import { noActionReferenceMetadataRule } from './noActionReferenceMetadataRule'
 import { noReferenceProjectActionRule } from './noReferenceProjectActionRule'
 import { unknownActionArgumentRule } from './unknownActionArgumentRule'
@@ -20,7 +19,6 @@ export default [
   }),
   duplicateActionArgumentNameRule,
   legacyActionRule,
-  noActionEventDummyEventRule,
   noActionReferenceMetadataRule,
   noReferenceProjectActionRule,
   unknownActionArgumentRule,
