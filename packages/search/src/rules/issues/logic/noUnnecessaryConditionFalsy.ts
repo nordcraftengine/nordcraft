@@ -13,12 +13,15 @@ export const noUnnecessaryConditionFalsy: IssueRule<unknown, FormulaNode> = {
 
     if (
       (value.arguments ?? []).some((arg) => {
-        const { hasResult, result } = contextlessEvaluateFormula(arg.formula, {
-          component,
-          formulas: files.formulas,
-          packages: files.packages,
-        })
-        return hasResult && Boolean(result) === false
+        const { isStatic, isEvaluated, result } = contextlessEvaluateFormula(
+          arg.formula,
+          {
+            component,
+            formulas: files.formulas,
+            packages: files.packages,
+          },
+        )
+        return isStatic && isEvaluated && Boolean(result) === false
       })
     ) {
       report({

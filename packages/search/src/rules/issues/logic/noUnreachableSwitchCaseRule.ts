@@ -27,12 +27,15 @@ export const noUnreachableSwitchCaseRule: IssueRule<
       if (!c) {
         return
       }
-      const { hasResult, result } = contextlessEvaluateFormula(c.condition, {
-        component,
-        formulas: files.formulas,
-        packages: files.packages,
-      })
-      if (!hasResult) {
+      const { isStatic, isEvaluated, result } = contextlessEvaluateFormula(
+        c.condition,
+        {
+          component,
+          formulas: files.formulas,
+          packages: files.packages,
+        },
+      )
+      if (!isStatic || !isEvaluated) {
         return
       }
       if (Boolean(result) === true) {
@@ -76,12 +79,15 @@ export const noUnreachableSwitchCaseRule: IssueRule<
         })
         continue
       }
-      const { hasResult, result } = contextlessEvaluateFormula(c.condition, {
-        component,
-        formulas: files.formulas,
-        packages: files.packages,
-      })
-      if (hasResult && Boolean(result) === true) {
+      const { isStatic, isEvaluated, result } = contextlessEvaluateFormula(
+        c.condition,
+        {
+          component,
+          formulas: files.formulas,
+          packages: files.packages,
+        },
+      )
+      if (isStatic && isEvaluated && Boolean(result) === true) {
         alwaysTrueIndex = i
       }
     }

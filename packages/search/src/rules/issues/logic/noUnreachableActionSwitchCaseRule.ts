@@ -38,12 +38,15 @@ export const noUnreachableActionSwitchCaseRule: IssueRule<
         })
         continue
       }
-      const { hasResult, result } = contextlessEvaluateFormula(c.condition, {
-        component,
-        formulas: files.formulas,
-        packages: files.packages,
-      })
-      if (hasResult && Boolean(result) === true) {
+      const { isStatic, isEvaluated, result } = contextlessEvaluateFormula(
+        c.condition,
+        {
+          component,
+          formulas: files.formulas,
+          packages: files.packages,
+        },
+      )
+      if (isStatic && isEvaluated && Boolean(result) === true) {
         alwaysTrueIndex = i
       }
     }

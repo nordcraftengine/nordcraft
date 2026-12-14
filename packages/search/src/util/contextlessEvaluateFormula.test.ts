@@ -13,12 +13,14 @@ import {
   type SwitchOperation,
 } from '@nordcraft/core'
 import { describe, expect, test } from 'bun:test'
+import { contextlessEvaluateFormula } from './contextlessEvaluateFormula'
 import {
-  contextlessEvaluateFormula,
-  type ContextlessEvaluation,
+  DYNAMIC,
+  STATIC_UNKNOWN,
+  staticResult,
+  stripBuiltinPrefix,
   type EvaluationContext,
-} from './contextlessEvaluateFormula'
-import { PURE_LIB_FORMULAS } from './pureLibFormulas'
+} from './contextlessEvaluateFormula.helpers'
 
 const stdLibModulePath = '../../../lib/dist/formulas.js'
 const libFormulaModules = (await import(stdLibModulePath)) as Record<
@@ -26,36 +28,8 @@ const libFormulaModules = (await import(stdLibModulePath)) as Record<
   { default: FormulaHandler }
 >
 
-/**
- * Std-lib formulas that must NOT be classified as pure/static
- * because they are non-deterministic, environment/locale/timezone-dependent, or unbounded.
- */
-const NON_STATIC_LIB_FORMULAS: ReadonlySet<string> = new Set([
-  'Id',
-  'branchName',
-  'canShare',
-  'currentURL',
-  'dateFromString',
-  'formatDate',
-  'formatNumber',
-  'getCookie',
-  'getElementById',
-  'getFromLocalStorage',
-  'getFromSessionStorage',
-  'getHttpOnlyCookie',
-  'isServer',
-  'languages',
-  'now',
-  'randomNumber',
-  'range',
-  'shuffle',
-  'userAgent',
-])
-
-const getStdLibFormula = (name: string): FormulaHandler | undefined => {
-  const key = name.startsWith('@toddle/') ? name.slice(8) : name
-  return libFormulaModules[key]?.default
-}
+const getStdLibFormula = (name: string): FormulaHandler | undefined =>
+  libFormulaModules[stripBuiltinPrefix(name)]?.default
 
 const arg = (formula: Formula, name?: string): FunctionArgument => ({
   ...(name !== undefined ? { name } : {}),
@@ -120,60 +94,21 @@ const withHandlers = (
   },
 })
 
-const DYNAMIC = {
-  isStatic: false,
-  hasResult: false,
-  result: undefined,
-} satisfies ContextlessEvaluation
-
-const STATIC_UNKNOWN = {
-  isStatic: true,
-  hasResult: false,
-  result: undefined,
-} satisfies ContextlessEvaluation
-
-const staticVal = (result: unknown) =>
-  ({
-    isStatic: true,
-    hasResult: true,
-    result,
-  }) satisfies ContextlessEvaluation
-
 const createComponent = (formulas: Component['formulas']): Component => ({
   name: 'TestComponent',
   formulas,
 })
 
-describe('PURE_LIB_FORMULAS classification', () => {
-  test('matches all @nordcraft/std-lib formulas excluding NON_STATIC_LIB_FORMULAS', () => {
-    const stdLibKeys = Object.keys(libFormulaModules)
-    const expectedPure = stdLibKeys
-      .filter((name) => !NON_STATIC_LIB_FORMULAS.has(name))
-      .sort()
-
-    expect(Array.from(PURE_LIB_FORMULAS).sort()).toEqual(expectedPure)
-  })
-
-  test('NON_STATIC_LIB_FORMULAS only references existing @nordcraft/std-lib formulas', () => {
-    const stdLibKeys = new Set(Object.keys(libFormulaModules))
-    const unknownExclusions = Array.from(NON_STATIC_LIB_FORMULAS).filter(
-      (name) => !stdLibKeys.has(name),
-    )
-
-    expect(unknownExclusions).toEqual([])
-  })
-})
-
 describe('contextlessEvaluateFormula', () => {
   describe('values and missing formulas', () => {
     test.each([
-      ['null formula', null, staticVal(null)],
-      ['undefined formula', undefined, staticVal(undefined)],
-      ['boolean value', valueFormula(true), staticVal(true)],
-      ['number value', valueFormula(0), staticVal(0)],
-      ['string value', valueFormula('hello'), staticVal('hello')],
-      ['null value', valueFormula(null), staticVal(null)],
-      ['undefined value', valueFormula(undefined), staticVal(undefined)],
+      ['null formula', null, staticResult(null)],
+      ['undefined formula', undefined, staticResult(undefined)],
+      ['boolean value', valueFormula(true), staticResult(true)],
+      ['number value', valueFormula(0), staticResult(0)],
+      ['string value', valueFormula('hello'), staticResult('hello')],
+      ['null value', valueFormula(null), staticResult(null)],
+      ['undefined value', valueFormula(undefined), staticResult(undefined)],
     ])('evaluates %s', (_label, formula, expected) => {
       expect(contextlessEvaluateFormula(formula, emptyCtx)).toEqual(expected)
     })
@@ -199,7 +134,7 @@ describe('contextlessEvaluateFormula', () => {
         arrayFormula(valueFormula(2)),
       )
       expect(contextlessEvaluateFormula(formula, emptyCtx)).toEqual(
-        staticVal([1, [2]]),
+        staticResult([1, [2]]),
       )
     })
 
@@ -227,10 +162,10 @@ describe('contextlessEvaluateFormula', () => {
       const entries = { a: valueFormula(1), b: valueFormula('two') }
       expect(
         contextlessEvaluateFormula(objectFormula(entries), emptyCtx),
-      ).toEqual(staticVal({ a: 1, b: 'two' }))
+      ).toEqual(staticResult({ a: 1, b: 'two' }))
       expect(
         contextlessEvaluateFormula(recordFormula(entries), emptyCtx),
-      ).toEqual(staticVal({ a: 1, b: 'two' }))
+      ).toEqual(staticResult({ a: 1, b: 'two' }))
     })
 
     test('marks object and record dynamic when any entry is dynamic', () => {
@@ -265,10 +200,10 @@ describe('contextlessEvaluateFormula', () => {
     test('uses toBoolean semantics and handles empty argument lists', () => {
       expect(
         contextlessEvaluateFormula({ type: 'and', arguments: [] }, emptyCtx),
-      ).toEqual(staticVal(true))
+      ).toEqual(staticResult(true))
       expect(
         contextlessEvaluateFormula({ type: 'or', arguments: [] }, emptyCtx),
-      ).toEqual(staticVal(false))
+      ).toEqual(staticResult(false))
 
       // 0, "", and [] are truthy in Nordcraft's toBoolean semantics
       expect(
@@ -283,7 +218,7 @@ describe('contextlessEvaluateFormula', () => {
           },
           emptyCtx,
         ),
-      ).toEqual(staticVal(true))
+      ).toEqual(staticResult(true))
 
       expect(
         contextlessEvaluateFormula(
@@ -296,7 +231,7 @@ describe('contextlessEvaluateFormula', () => {
           },
           emptyCtx,
         ),
-      ).toEqual(staticVal(false))
+      ).toEqual(staticResult(false))
     })
 
     test('short-circuits with dynamic arguments when a static argument decides the result', () => {
@@ -311,7 +246,7 @@ describe('contextlessEvaluateFormula', () => {
           },
           emptyCtx,
         ),
-      ).toEqual(staticVal(false))
+      ).toEqual(staticResult(false))
 
       expect(
         contextlessEvaluateFormula(
@@ -324,7 +259,7 @@ describe('contextlessEvaluateFormula', () => {
           },
           emptyCtx,
         ),
-      ).toEqual(staticVal(true))
+      ).toEqual(staticResult(true))
     })
 
     test('returns dynamic when non-deciding static args are paired with dynamic args', () => {
@@ -381,7 +316,7 @@ describe('contextlessEvaluateFormula', () => {
           },
           emptyCtx,
         ),
-      ).toEqual(staticVal(false))
+      ).toEqual(staticResult(false))
     })
   })
 
@@ -407,7 +342,7 @@ describe('contextlessEvaluateFormula', () => {
       )
 
       expect(contextlessEvaluateFormula(formula, emptyCtx)).toEqual(
-        staticVal('matched'),
+        staticResult('matched'),
       )
     })
 
@@ -418,7 +353,7 @@ describe('contextlessEvaluateFormula', () => {
       )
 
       expect(contextlessEvaluateFormula(formula, emptyCtx)).toEqual(
-        staticVal('default'),
+        staticResult('default'),
       )
     })
 
@@ -512,7 +447,7 @@ describe('contextlessEvaluateFormula', () => {
           STATIC_UNKNOWN,
         )
         expect(contextlessEvaluateFormula(formula, withHandlers())).toEqual(
-          staticVal(expected),
+          staticResult(expected),
         )
       },
     )
@@ -624,7 +559,7 @@ describe('contextlessEvaluateFormula', () => {
         STATIC_UNKNOWN,
       )
       expect(contextlessEvaluateFormula(mapFormula, withHandlers())).toEqual(
-        staticVal([2, 4, 6]),
+        staticResult([2, 4, 6]),
       )
 
       const reduceFormula = functionFormula('@toddle/reduce', {
@@ -646,7 +581,7 @@ describe('contextlessEvaluateFormula', () => {
       })
 
       expect(contextlessEvaluateFormula(reduceFormula, withHandlers())).toEqual(
-        staticVal(6),
+        staticResult(6),
       )
     })
 
@@ -728,14 +663,14 @@ describe('contextlessEvaluateFormula', () => {
           functionFormula('abs', { arguments: [arg(valueFormula(-7), 'x')] }),
           ctx,
         ),
-      ).toEqual(staticVal(7))
+      ).toEqual(staticResult(7))
 
       expect(
         contextlessEvaluateFormula(functionFormula('alwaysNull'), {
           component: undefined,
           formulas: ctx.formulas,
         }),
-      ).toEqual(staticVal(null))
+      ).toEqual(staticResult(null))
     })
 
     test('treats code formulas and cyclic formulas as dynamic', () => {
@@ -830,7 +765,7 @@ describe('contextlessEvaluateFormula', () => {
           }),
           ctx,
         ),
-      ).toEqual(staticVal(5))
+      ).toEqual(staticResult(5))
     })
 
     test('evaluates component (apply) formulas and handles missing/dynamic/cyclic ones', () => {
@@ -869,11 +804,11 @@ describe('contextlessEvaluateFormula', () => {
           applyOp('double', [arg(valueFormula(6), 'n')]),
           ctx,
         ),
-      ).toEqual(staticVal(12))
+      ).toEqual(staticResult(12))
 
       expect(
         contextlessEvaluateFormula(applyOp('alwaysNull'), { component }),
-      ).toEqual(staticVal(null))
+      ).toEqual(staticResult(null))
 
       expect(contextlessEvaluateFormula(applyOp('readsVar'), ctx)).toEqual(
         DYNAMIC,

@@ -1,172 +1,54 @@
 import {
-  applyFormula,
   BUILTIN_PREFIX,
-  isDefined,
   isToddleFormula,
   toBoolean,
   type ApplyOperation,
-  type Component,
-  type CustomFormulaHandler,
   type Formula,
-  type FormulaContext,
-  type FormulaLookup,
   type FunctionArgument,
   type FunctionOperation,
-  type GlobalFormulas,
   type Nullable,
 } from '@nordcraft/core'
+import {
+  DYNAMIC,
+  lookupCustomFormula,
+  STATIC_UNKNOWN,
+  staticResult,
+  stripBuiltinPrefix,
+  tryApplyFormula,
+  type ContextlessEvaluation,
+  type EvaluationContext,
+  type EvaluationState,
+} from './contextlessEvaluateFormula.helpers'
 import { PURE_LIB_FORMULAS } from './pureLibFormulas'
-
-export interface EvaluationContext extends GlobalFormulas {
-  component: Component | undefined
-  package?: Nullable<string>
-  toddle?: {
-    getFormula?: FormulaLookup
-    getCustomFormula?: CustomFormulaHandler
-  }
-}
-
-interface InternalContext extends EvaluationContext {
-  inFunctionScope?: boolean
-  visitedFormulas?: Set<string>
-}
-
-export type ContextlessEvaluation =
-  | { isStatic: false; hasResult: false; result: undefined }
-  | { isStatic: true; hasResult: false; result: undefined }
-  | { isStatic: true; hasResult: true; result: unknown }
-
-const DYNAMIC: ContextlessEvaluation = {
-  isStatic: false,
-  hasResult: false,
-  result: undefined,
-}
-
-const STATIC_UNKNOWN: ContextlessEvaluation = {
-  isStatic: true,
-  hasResult: false,
-  result: undefined,
-}
-
-const staticResult = (result: unknown): ContextlessEvaluation => ({
-  isStatic: true,
-  hasResult: true,
-  result,
-})
-
-const stripBuiltinPrefix = (name: string) =>
-  name.startsWith(BUILTIN_PREFIX) ? name.slice(BUILTIN_PREFIX.length) : name
-
-const getGlobalFormulaLookup = (): FormulaLookup | undefined => {
-  const globalObj: typeof globalThis & {
-    toddle?: { getFormula?: FormulaLookup }
-  } = globalThis
-  return typeof globalObj.toddle?.getFormula === 'function'
-    ? globalObj.toddle.getFormula
-    : undefined
-}
-
-const lookupBuiltinFormula = (
-  lookup: FormulaLookup | undefined,
-  name: string,
-) => {
-  if (!lookup) {
-    return undefined
-  }
-  const normalized = stripBuiltinPrefix(name)
-  return (
-    lookup(name) ??
-    lookup(`${BUILTIN_PREFIX}${normalized}`) ??
-    lookup(normalized)
-  )
-}
-
-const lookupCustomFormula = (
-  name: string,
-  packageName: Nullable<string>,
-  ctx: EvaluationContext,
-) => {
-  const formula = isDefined(packageName)
-    ? ctx.packages?.[packageName]?.formulas?.[name]
-    : ctx.formulas?.[name]
-  return formula ?? ctx.toddle?.getCustomFormula?.(name, packageName)
-}
-
-const tryApplyFormula = (
-  formula: FunctionOperation | ApplyOperation,
-  ctx: InternalContext,
-): ContextlessEvaluation => {
-  // Inside a callback or formula body, Args are not yet bound to concrete values.
-  if (ctx.inFunctionScope) {
-    return STATIC_UNKNOWN
-  }
-
-  let hasMissingFormula = false
-  const globalLookup = getGlobalFormulaLookup()
-
-  const getCustomFormula: CustomFormulaHandler = (name, packageName) => {
-    const found = lookupCustomFormula(name, packageName, ctx)
-    return found && isToddleFormula(found) ? found : undefined
-  }
-
-  const getFormula: FormulaLookup = (name) => {
-    const handler =
-      lookupBuiltinFormula(ctx.toddle?.getFormula, name) ??
-      lookupBuiltinFormula(globalLookup, name)
-    if (!handler) {
-      hasMissingFormula = true
-    }
-    return handler
-  }
-
-  const formulaContext: FormulaContext = {
-    component: ctx.component,
-    package: ctx.package ?? null,
-    toddle: {
-      getFormula,
-      getCustomFormula,
-      errors: [],
-    },
-    env: undefined,
-  }
-
-  try {
-    const result = applyFormula(formula, formulaContext, undefined)
-    if (!hasMissingFormula) {
-      return staticResult(result)
-    }
-  } catch {
-    // Evaluation failed; report static without a concrete result.
-  }
-
-  return STATIC_UNKNOWN
-}
 
 const areArgumentsStatic = (
   args: Nullable<FunctionArgument[]>,
-  ctx: InternalContext,
+  ctx: EvaluationContext,
+  state?: EvaluationState,
 ) =>
   (args ?? []).every(
     (arg) =>
-      evaluate(
+      contextlessEvaluateFormula(
         arg.formula,
-        arg.isFunction ? { ...ctx, inFunctionScope: true } : ctx,
+        ctx,
+        arg.isFunction ? { ...state, inFunctionScope: true } : state,
       ).isStatic,
   )
 
 const evaluateKeyedEntries = (
   entries: Nullable<FunctionArgument[]>,
-  ctx: InternalContext,
+  ctx: EvaluationContext,
+  state?: EvaluationState,
 ): ContextlessEvaluation => {
   const evaluated = (entries ?? []).map((entry) => ({
     name: entry.name,
-    eval: evaluate(entry.formula, ctx),
+    eval: contextlessEvaluateFormula(entry.formula, ctx, state),
   }))
 
   if (!evaluated.every((entry) => entry.eval.isStatic)) {
     return DYNAMIC
   }
-  if (!evaluated.every((entry) => entry.eval.hasResult)) {
+  if (!evaluated.every((entry) => entry.eval.isEvaluated)) {
     return STATIC_UNKNOWN
   }
 
@@ -185,25 +67,26 @@ const evaluateCallableFormula = ({
   formulaKey,
   bodyPackage,
   ctx,
+  state,
 }: {
   formula: FunctionOperation | ApplyOperation
   body: Formula
   formulaKey: string
   bodyPackage: Nullable<string>
-  ctx: InternalContext
+  ctx: EvaluationContext
+  state?: EvaluationState
 }): ContextlessEvaluation => {
-  if (!areArgumentsStatic(formula.arguments, ctx)) {
+  if (!areArgumentsStatic(formula.arguments, ctx, state)) {
     return DYNAMIC
   }
-  if (ctx.visitedFormulas?.has(formulaKey)) {
+  if (state?.visitedFormulas?.has(formulaKey)) {
     return DYNAMIC
   }
 
-  const visitedFormulas = new Set(ctx.visitedFormulas)
+  const visitedFormulas = new Set(state?.visitedFormulas)
   visitedFormulas.add(formulaKey)
 
-  const bodyEval = evaluate(body, {
-    ...ctx,
+  const bodyEval = contextlessEvaluateFormula(body, ctx, {
     package: bodyPackage,
     inFunctionScope: true,
     visitedFormulas,
@@ -212,12 +95,19 @@ const evaluateCallableFormula = ({
     return DYNAMIC
   }
 
-  return tryApplyFormula(formula, ctx)
+  return tryApplyFormula(formula, ctx, state)
 }
 
-const evaluate = (
+/**
+ * Static evaluation of a formula without runtime data.
+ *
+ * Returns whether the formula is static (`isStatic`), whether a concrete value
+ * could be computed (`isEvaluated`), and the evaluated `result` when available.
+ */
+export const contextlessEvaluateFormula = (
   formula: Nullable<Formula>,
-  ctx: InternalContext,
+  ctx: EvaluationContext,
+  state?: EvaluationState,
 ): ContextlessEvaluation => {
   if (!formula) {
     return staticResult(formula)
@@ -233,7 +123,7 @@ const evaluate = (
       if (
         formula.path?.[0] === 'Args' &&
         formula.path[1] !== '@toddle.parent' &&
-        ctx.inFunctionScope
+        state?.inFunctionScope
       ) {
         return STATIC_UNKNOWN
       }
@@ -241,34 +131,34 @@ const evaluate = (
 
     case 'array': {
       const results = (formula.arguments ?? []).map((arg) =>
-        evaluate(arg.formula, ctx),
+        contextlessEvaluateFormula(arg.formula, ctx, state),
       )
       if (!results.every((res) => res.isStatic)) {
         return DYNAMIC
       }
-      if (!results.every((res) => res.hasResult)) {
+      if (!results.every((res) => res.isEvaluated)) {
         return STATIC_UNKNOWN
       }
       return staticResult(results.map((res) => res.result))
     }
 
     case 'object':
-      return evaluateKeyedEntries(formula.arguments, ctx)
+      return evaluateKeyedEntries(formula.arguments, ctx, state)
 
     case 'record':
-      return evaluateKeyedEntries(formula.entries, ctx)
+      return evaluateKeyedEntries(formula.entries, ctx, state)
 
     case 'and': {
       const results = (formula.arguments ?? []).map((arg) =>
-        evaluate(arg.formula, ctx),
+        contextlessEvaluateFormula(arg.formula, ctx, state),
       )
-      if (results.some((res) => res.hasResult && !toBoolean(res.result))) {
+      if (results.some((res) => res.isEvaluated && !toBoolean(res.result))) {
         return staticResult(false)
       }
       if (!results.every((res) => res.isStatic)) {
         return DYNAMIC
       }
-      if (!results.every((res) => res.hasResult)) {
+      if (!results.every((res) => res.isEvaluated)) {
         return STATIC_UNKNOWN
       }
       return staticResult(true)
@@ -276,15 +166,15 @@ const evaluate = (
 
     case 'or': {
       const results = (formula.arguments ?? []).map((arg) =>
-        evaluate(arg.formula, ctx),
+        contextlessEvaluateFormula(arg.formula, ctx, state),
       )
-      if (results.some((res) => res.hasResult && toBoolean(res.result))) {
+      if (results.some((res) => res.isEvaluated && toBoolean(res.result))) {
         return staticResult(true)
       }
       if (!results.every((res) => res.isStatic)) {
         return DYNAMIC
       }
-      if (!results.every((res) => res.hasResult)) {
+      if (!results.every((res) => res.isEvaluated)) {
         return STATIC_UNKNOWN
       }
       return staticResult(false)
@@ -293,13 +183,21 @@ const evaluate = (
     case 'switch': {
       let hasUnknownCondition = false
       for (const switchCase of formula.cases ?? []) {
-        const conditionEval = evaluate(switchCase.condition, ctx)
+        const conditionEval = contextlessEvaluateFormula(
+          switchCase.condition,
+          ctx,
+          state,
+        )
         if (!conditionEval.isStatic) {
           return DYNAMIC
         }
-        if (conditionEval.hasResult) {
+        if (conditionEval.isEvaluated) {
           if (toBoolean(conditionEval.result)) {
-            const branchEval = evaluate(switchCase.formula, ctx)
+            const branchEval = contextlessEvaluateFormula(
+              switchCase.formula,
+              ctx,
+              state,
+            )
             if (!hasUnknownCondition) {
               return branchEval
             }
@@ -308,12 +206,18 @@ const evaluate = (
           continue
         }
         hasUnknownCondition = true
-        if (!evaluate(switchCase.formula, ctx).isStatic) {
+        if (
+          !contextlessEvaluateFormula(switchCase.formula, ctx, state).isStatic
+        ) {
           return DYNAMIC
         }
       }
 
-      const defaultEval = evaluate(formula.default, ctx)
+      const defaultEval = contextlessEvaluateFormula(
+        formula.default,
+        ctx,
+        state,
+      )
       if (!hasUnknownCondition) {
         return defaultEval
       }
@@ -321,7 +225,8 @@ const evaluate = (
     }
 
     case 'function': {
-      const packageName = formula.package ?? ctx.package ?? undefined
+      const activePackage = state?.package ?? ctx.package ?? undefined
+      const packageName = formula.package ?? activePackage
       const isBuiltin = formula.name.startsWith(BUILTIN_PREFIX)
 
       // Custom/project formulas take precedence over unprefixed built-in names, matching runtime lookup.
@@ -341,6 +246,7 @@ const evaluate = (
             formulaKey: `${packageName ?? ''}:${formula.name}`,
             bodyPackage: packageName,
             ctx,
+            state,
           })
         }
       }
@@ -351,10 +257,10 @@ const evaluate = (
         canBeBuiltin &&
         PURE_LIB_FORMULAS.has(stripBuiltinPrefix(formula.name))
       ) {
-        if (!areArgumentsStatic(formula.arguments, ctx)) {
+        if (!areArgumentsStatic(formula.arguments, ctx, state)) {
           return DYNAMIC
         }
-        return tryApplyFormula(formula, ctx)
+        return tryApplyFormula(formula, ctx, state)
       }
 
       return DYNAMIC
@@ -369,20 +275,10 @@ const evaluate = (
         formula,
         body: componentFormula.formula,
         formulaKey: `component:${formula.name}`,
-        bodyPackage: ctx.package,
+        bodyPackage: state?.package ?? ctx.package,
         ctx,
+        state,
       })
     }
   }
 }
-
-/**
- * Static evaluation of a formula without runtime data.
- *
- * Returns whether the formula is static (`isStatic`), whether a concrete value
- * could be computed (`hasResult`), and the evaluated `result` when available.
- */
-export const contextlessEvaluateFormula = (
-  formula: Nullable<Formula>,
-  ctx: EvaluationContext,
-): ContextlessEvaluation => evaluate(formula, ctx)

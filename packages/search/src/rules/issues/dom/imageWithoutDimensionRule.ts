@@ -29,7 +29,10 @@ export const imageWithoutDimensionRule: IssueRule<unknown, ComponentNodeNode> =
           packages: files.packages,
         })
         // If dynamic or unevaluated, we assume it is valid
-        hasValidWidth ||= !widthEval.hasResult || checkValue(widthEval.result)
+        hasValidWidth ||=
+          !widthEval.isStatic ||
+          !widthEval.isEvaluated ||
+          checkValue(widthEval.result)
       }
 
       if (isDefined(value.attrs?.height)) {
@@ -40,7 +43,9 @@ export const imageWithoutDimensionRule: IssueRule<unknown, ComponentNodeNode> =
         })
         // If dynamic or unevaluated, we assume it is valid
         hasValidHeight ||=
-          !heightEval.hasResult || checkValue(heightEval.result)
+          !heightEval.isStatic ||
+          !heightEval.isEvaluated ||
+          checkValue(heightEval.result)
       }
 
       ;[

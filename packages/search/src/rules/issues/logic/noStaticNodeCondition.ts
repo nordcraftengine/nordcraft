@@ -30,12 +30,15 @@ export const noStaticNodeCondition: IssueRule<
       return
     }
 
-    const { hasResult, result } = contextlessEvaluateFormula(value, {
-      component,
-      formulas: files.formulas,
-      packages: files.packages,
-    })
-    if (hasResult) {
+    const { isStatic, isEvaluated, result } = contextlessEvaluateFormula(
+      value,
+      {
+        component,
+        formulas: files.formulas,
+        packages: files.packages,
+      },
+    )
+    if (isStatic && isEvaluated) {
       // - if truthy: "Condition is always true, you can safely remove the condition as it will always be rendered."
       // - if falsy: "Condition is always false, you can safely remove the entire node as it will never be rendered."
       report({

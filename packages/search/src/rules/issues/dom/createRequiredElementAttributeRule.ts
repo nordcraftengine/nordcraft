@@ -40,17 +40,16 @@ export function createRequiredElementAttributeRule({
             if (!isDefined(value.attrs?.[attr])) {
               return false
             }
-            const { hasResult, result } = contextlessEvaluateFormula(
-              value.attrs[attr],
-              {
+            const { isStatic, isEvaluated, result } =
+              contextlessEvaluateFormula(value.attrs[attr], {
                 component,
                 formulas: files.formulas,
                 packages: files.packages,
-              },
-            )
+              })
             return (
               // Dynamic or unevaluated attributes are considered valid
-              !hasResult ||
+              !isStatic ||
+              !isEvaluated ||
               // Static attributes must be truthy as falsy values are not rendered
               (isDefined(result) &&
                 toBoolean(result) &&
