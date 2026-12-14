@@ -3,7 +3,7 @@
  * given static arguments, their output is always static and independent of
  * runtime environment, locale, timezone, or external state.
  *
- * Kept in sync with `@nordcraft/std-lib` by `packages/lib/formulas.test.ts`.
+ * Kept in sync with `@nordcraft/std-lib` by `contextlessEvaluateFormula.test.ts`.
  */
 export const PURE_LIB_FORMULAS: ReadonlySet<string> = new Set([
   'absolute',

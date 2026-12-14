@@ -1,5 +1,5 @@
 import type { FormulaNode, IssueRule } from '../../../types'
-import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
+import { evaluateProjectFormula } from '../../../util/contextlessEvaluateFormula'
 
 export const noUnnecessaryConditionTruthy: IssueRule<unknown, FormulaNode> = {
   code: 'no-unnecessary-condition-truthy',
@@ -18,7 +18,7 @@ export const noUnnecessaryConditionTruthy: IssueRule<unknown, FormulaNode> = {
           return true
         }
 
-        const { hasResult, result } = contextlessEvaluateFormula(arg.formula, {
+        const { hasResult, result } = evaluateProjectFormula(arg.formula, {
           component,
           files,
         })

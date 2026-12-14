@@ -1,6 +1,6 @@
 import { isDefined } from '@nordcraft/core'
 import type { ComponentNodeNode, IssueRule } from '../../../types'
-import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
+import { evaluateProjectFormula } from '../../../util/contextlessEvaluateFormula'
 
 const nonStaticDimensionKeywords = ['', 'auto']
 /**
@@ -23,7 +23,7 @@ export const imageWithoutDimensionRule: IssueRule<unknown, ComponentNodeNode> =
       let hasValidAspectRatio = false
 
       if (isDefined(value.attrs?.width)) {
-        const widthEval = contextlessEvaluateFormula(value.attrs.width, {
+        const widthEval = evaluateProjectFormula(value.attrs.width, {
           component,
           files,
         })
@@ -32,7 +32,7 @@ export const imageWithoutDimensionRule: IssueRule<unknown, ComponentNodeNode> =
       }
 
       if (isDefined(value.attrs?.height)) {
-        const heightEval = contextlessEvaluateFormula(value.attrs.height, {
+        const heightEval = evaluateProjectFormula(value.attrs.height, {
           component,
           files,
         })

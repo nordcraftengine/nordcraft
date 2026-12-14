@@ -4,7 +4,7 @@ import type {
   IssueRule,
   NodeType,
 } from '../../../types'
-import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
+import { evaluateProjectFormula } from '../../../util/contextlessEvaluateFormula'
 import {
   removeFromPathFix,
   removeNodeFromPathFix,
@@ -12,7 +12,7 @@ import {
 
 export const noStaticNodeCondition: IssueRule<
   {
-    result: ReturnType<typeof contextlessEvaluateFormula>['result']
+    result: ReturnType<typeof evaluateProjectFormula>['result']
   },
   FormulaNode
 > = {
@@ -32,7 +32,7 @@ export const noStaticNodeCondition: IssueRule<
       return
     }
 
-    const { hasResult, result } = contextlessEvaluateFormula(value, {
+    const { hasResult, result } = evaluateProjectFormula(value, {
       component,
       files,
     })

@@ -1,23 +1,61 @@
+import {
+  functionFormula,
+  pathFormula,
+  valueFormula,
+  type ApplyOperation,
+  type ArrayOperation,
+  type Component,
+  type Formula,
+  type FormulaHandler,
+  type FunctionArgument,
+  type ObjectOperation,
+  type RecordOperation,
+  type SwitchOperation,
+} from '@nordcraft/core'
 import { describe, expect, test } from 'bun:test'
-import type { Component } from '../component/component.types'
 import {
   contextlessEvaluateFormula,
   type ContextlessEvaluation,
   type EvaluationContext,
 } from './contextlessEvaluateFormula'
-import type {
-  ApplyOperation,
-  ArrayOperation,
-  Formula,
-  FunctionArgument,
-  ObjectOperation,
-  RecordOperation,
-  SwitchOperation,
-} from './formula'
-import { functionFormula } from './functionFormula.helper'
-import { pathFormula } from './pathFormula.helper'
-import { createTestFormulaContext } from './testUtils.test'
-import { valueFormula } from './valueFormula'
+import { PURE_LIB_FORMULAS } from './pureLibFormulas'
+
+const stdLibModulePath = '../../../lib/dist/formulas.js'
+const libFormulaModules = (await import(stdLibModulePath)) as Record<
+  string,
+  { default: FormulaHandler }
+>
+
+/**
+ * Std-lib formulas that must NOT be classified as pure/static
+ * because they are non-deterministic, environment/locale/timezone-dependent, or unbounded.
+ */
+const NON_STATIC_LIB_FORMULAS: ReadonlySet<string> = new Set([
+  'Id',
+  'branchName',
+  'canShare',
+  'currentURL',
+  'dateFromString',
+  'formatDate',
+  'formatNumber',
+  'getCookie',
+  'getElementById',
+  'getFromLocalStorage',
+  'getFromSessionStorage',
+  'getHttpOnlyCookie',
+  'isServer',
+  'languages',
+  'now',
+  'randomNumber',
+  'range',
+  'shuffle',
+  'userAgent',
+])
+
+const getStdLibFormula = (name: string): FormulaHandler | undefined => {
+  const key = name.startsWith('@toddle/') ? name.slice(8) : name
+  return libFormulaModules[key]?.default
+}
 
 const arg = (formula: Formula, name?: string): FunctionArgument => ({
   ...(name !== undefined ? { name } : {}),
@@ -77,7 +115,7 @@ const withHandlers = (
   component: undefined,
   ...extra,
   toddle: {
-    getFormula: createTestFormulaContext().toddle.getFormula,
+    getFormula: getStdLibFormula,
     ...extra.toddle,
   },
 })
@@ -104,6 +142,26 @@ const staticVal = (result: unknown) =>
 const createComponent = (formulas: Component['formulas']): Component => ({
   name: 'TestComponent',
   formulas,
+})
+
+describe('PURE_LIB_FORMULAS classification', () => {
+  test('matches all @nordcraft/std-lib formulas excluding NON_STATIC_LIB_FORMULAS', () => {
+    const stdLibKeys = Object.keys(libFormulaModules)
+    const expectedPure = stdLibKeys
+      .filter((name) => !NON_STATIC_LIB_FORMULAS.has(name))
+      .sort()
+
+    expect(Array.from(PURE_LIB_FORMULAS).sort()).toEqual(expectedPure)
+  })
+
+  test('NON_STATIC_LIB_FORMULAS only references existing @nordcraft/std-lib formulas', () => {
+    const stdLibKeys = new Set(Object.keys(libFormulaModules))
+    const unknownExclusions = Array.from(NON_STATIC_LIB_FORMULAS).filter(
+      (name) => !stdLibKeys.has(name),
+    )
+
+    expect(unknownExclusions).toEqual([])
+  })
 })
 
 describe('contextlessEvaluateFormula', () => {

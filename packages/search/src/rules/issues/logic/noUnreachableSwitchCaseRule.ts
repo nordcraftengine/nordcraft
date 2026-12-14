@@ -1,5 +1,5 @@
 import type { FormulaNode, IssueRule } from '../../../types'
-import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
+import { evaluateProjectFormula } from '../../../util/contextlessEvaluateFormula'
 
 // Formula switches are if/else (single case + default), even though the
 // data structure technically allows multiple cases.
@@ -27,7 +27,7 @@ export const noUnreachableSwitchCaseRule: IssueRule<
       if (!c) {
         return
       }
-      const { hasResult, result } = contextlessEvaluateFormula(c.condition, {
+      const { hasResult, result } = evaluateProjectFormula(c.condition, {
         component,
         files,
       })
@@ -75,7 +75,7 @@ export const noUnreachableSwitchCaseRule: IssueRule<
         })
         continue
       }
-      const { hasResult, result } = contextlessEvaluateFormula(c.condition, {
+      const { hasResult, result } = evaluateProjectFormula(c.condition, {
         component,
         files,
       })

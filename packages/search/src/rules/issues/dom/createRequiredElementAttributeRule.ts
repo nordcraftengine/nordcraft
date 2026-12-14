@@ -1,6 +1,6 @@
 import { isDefined, toBoolean } from '@nordcraft/core'
 import type { ComponentNodeNode, IssueRule, Level } from '../../../types'
-import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
+import { evaluateProjectFormula } from '../../../util/contextlessEvaluateFormula'
 
 /**
  * @param tag - The HTML tag of the element to check (e.g., 'img', 'a').
@@ -40,7 +40,7 @@ export function createRequiredElementAttributeRule({
             if (!isDefined(value.attrs?.[attr])) {
               return false
             }
-            const { hasResult, result } = contextlessEvaluateFormula(
+            const { hasResult, result } = evaluateProjectFormula(
               value.attrs[attr],
               { component, files },
             )
