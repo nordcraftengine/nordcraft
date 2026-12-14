@@ -1,5 +1,5 @@
 import type { ComponentAttributeNode, IssueRule } from '../../../types'
-import { evaluateProjectFormula } from '../../../util/contextlessEvaluateFormula'
+import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
 import { removeFromPathFix } from '../../../util/removeUnused.fix'
 import { componentIsReferenced } from '../components/componentIsReferenced.memo'
 
@@ -15,8 +15,11 @@ export const noReferenceAttributeInInstanceRule: IssueRule<
     if (
       (state?.projectDetails?.type === 'package' &&
         args.component.exported === true) ||
-      evaluateProjectFormula(args.component.customElement?.enabled, args)
-        .result === true
+      contextlessEvaluateFormula(args.component.customElement?.enabled, {
+        component: args.component,
+        formulas: args.files.formulas,
+        packages: args.files.packages,
+      }).result === true
     ) {
       return
     }

@@ -4,7 +4,7 @@ import type {
   IssueRule,
   NodeType,
 } from '../../../types'
-import { evaluateProjectFormula } from '../../../util/contextlessEvaluateFormula'
+import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
 import {
   removeFromPathFix,
   removeNodeFromPathFix,
@@ -12,7 +12,7 @@ import {
 
 export const noStaticNodeCondition: IssueRule<
   {
-    result: ReturnType<typeof evaluateProjectFormula>['result']
+    result: ReturnType<typeof contextlessEvaluateFormula>['result']
   },
   FormulaNode
 > = {
@@ -32,9 +32,10 @@ export const noStaticNodeCondition: IssueRule<
       return
     }
 
-    const { hasResult, result } = evaluateProjectFormula(value, {
+    const { hasResult, result } = contextlessEvaluateFormula(value, {
       component,
-      files,
+      formulas: files.formulas,
+      packages: files.packages,
     })
     if (hasResult) {
       // - if truthy: "Condition is always true, you can safely remove the condition as it will always be rendered."

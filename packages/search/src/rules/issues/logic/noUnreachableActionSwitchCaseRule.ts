@@ -1,5 +1,5 @@
 import type { ActionModelNode, IssueRule } from '../../../types'
-import { evaluateProjectFormula } from '../../../util/contextlessEvaluateFormula'
+import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
 
 // Workflow action switches support multiple cases (unlike formula switches,
 // which are if/else). Any case after an always-true case - including the
@@ -38,9 +38,10 @@ export const noUnreachableActionSwitchCaseRule: IssueRule<
         })
         continue
       }
-      const { hasResult, result } = evaluateProjectFormula(c.condition, {
+      const { hasResult, result } = contextlessEvaluateFormula(c.condition, {
         component,
-        files,
+        formulas: files.formulas,
+        packages: files.packages,
       })
       if (hasResult && Boolean(result) === true) {
         alwaysTrueIndex = i

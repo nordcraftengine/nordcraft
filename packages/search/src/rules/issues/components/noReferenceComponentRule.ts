@@ -1,7 +1,7 @@
 import type { Component } from '@nordcraft/core'
 import { isDefined } from '@nordcraft/core'
 import type { ComponentNode, IssueRule } from '../../../types'
-import { evaluateProjectFormula } from '../../../util/contextlessEvaluateFormula'
+import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
 import { removeFromPathFix } from '../../../util/removeUnused.fix'
 import { componentIsReferenced } from './componentIsReferenced.memo'
 
@@ -14,9 +14,10 @@ export const noReferenceComponentRule: IssueRule<void, ComponentNode> = {
     if (
       isPage(value) ||
       (state?.projectDetails?.type === 'package' && value.exported === true) ||
-      evaluateProjectFormula(value.customElement?.enabled, {
+      contextlessEvaluateFormula(value.customElement?.enabled, {
         component: value,
-        files,
+        formulas: files.formulas,
+        packages: files.packages,
       }).result === true ||
       componentIsReferenced(files, memo)(value.name)
     ) {

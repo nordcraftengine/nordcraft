@@ -15,7 +15,6 @@ import {
   type GlobalFormulas,
   type Nullable,
 } from '@nordcraft/core'
-import type { Base } from '../types'
 import { PURE_LIB_FORMULAS } from './pureLibFormulas'
 
 export interface EvaluationContext extends GlobalFormulas {
@@ -387,16 +386,3 @@ export const contextlessEvaluateFormula = (
   formula: Nullable<Formula>,
   ctx: EvaluationContext,
 ): ContextlessEvaluation => evaluate(formula, ctx)
-
-export const evaluateProjectFormula = (
-  formula: Nullable<Formula>,
-  ctx: {
-    component: Component | undefined
-    files: Base['files']
-  },
-) =>
-  contextlessEvaluateFormula(formula, {
-    component: ctx.component,
-    formulas: ctx.files.formulas,
-    packages: ctx.files.packages,
-  })

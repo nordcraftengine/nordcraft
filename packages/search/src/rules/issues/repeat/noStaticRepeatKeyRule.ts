@@ -1,5 +1,5 @@
 import type { ComponentNodeNode, IssueRule } from '../../../types'
-import { evaluateProjectFormula } from '../../../util/contextlessEvaluateFormula'
+import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
 
 export const noStaticRepeatKeyRule: IssueRule<
   {
@@ -17,13 +17,14 @@ export const noStaticRepeatKeyRule: IssueRule<
       return
     }
     const repeatKey = (value as { repeatKey?: unknown })
-      .repeatKey as Parameters<typeof evaluateProjectFormula>[0]
+      .repeatKey as Parameters<typeof contextlessEvaluateFormula>[0]
     if (repeatKey == null) {
       return
     }
-    const { isStatic, result } = evaluateProjectFormula(repeatKey, {
+    const { isStatic, result } = contextlessEvaluateFormula(repeatKey, {
       component,
-      files,
+      formulas: files.formulas,
+      packages: files.packages,
     })
     if (!isStatic) {
       return
