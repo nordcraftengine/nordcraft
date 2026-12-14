@@ -313,4 +313,107 @@ describe('noStaticNodeCondition', () => {
     // Also ensure that the original files are not mutated
     expect(files).toEqual(filesClone)
   })
+
+  test('should report a component formula condition that statically evaluates to true', () => {
+    const problems = Array.from(
+      searchProject({
+        files: {
+          components: {
+            test: {
+              name: 'test',
+              nodes: {
+                root: {
+                  type: 'element',
+                  attrs: {},
+                  classes: {},
+                  events: {},
+                  tag: 'div',
+                  children: [],
+                  style: {},
+                  condition: {
+                    type: 'apply',
+                    name: 'alwaysShow',
+                    arguments: [],
+                  },
+                },
+              },
+              formulas: {
+                alwaysShow: {
+                  name: 'alwaysShow',
+                  arguments: [],
+                  formula: { type: 'value', value: true },
+                },
+              },
+              apis: {},
+              attributes: {},
+              variables: {},
+            },
+          },
+        },
+        rules: [noStaticNodeCondition],
+      }),
+    )
+
+    expect(problems).toEqual([
+      {
+        code: 'no-static-node-condition',
+        level: 'warning',
+        category: 'Quality',
+        path: ['components', 'test', 'nodes', 'root', 'condition'],
+        info: {
+          title: 'Unnecessary show/hide, value is always truthy',
+          description:
+            'Condition always evaluates to **show** the element. Consider removing the show/hide formula.',
+        },
+        details: { result: true },
+        fixes: [
+          {
+            type: 'remove-condition',
+            message: 'Remove unnecessary show/hide',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
+      },
+    ])
+  })
+
+  test('should not report a pure built-in condition when its result cannot be evaluated', () => {
+    const problems = Array.from(
+      searchProject({
+        files: {
+          components: {
+            test: {
+              name: 'test',
+              nodes: {
+                root: {
+                  type: 'element',
+                  attrs: {},
+                  classes: {},
+                  events: {},
+                  tag: 'div',
+                  children: [],
+                  style: {},
+                  condition: {
+                    type: 'function',
+                    name: '@toddle/greaterThan',
+                    arguments: [
+                      { name: '0', formula: { type: 'value', value: 2 } },
+                      { name: '1', formula: { type: 'value', value: 1 } },
+                    ],
+                  },
+                },
+              },
+              formulas: {},
+              apis: {},
+              attributes: {},
+              variables: {},
+            },
+          },
+        },
+        rules: [noStaticNodeCondition],
+      }),
+    )
+
+    expect(problems).toEqual([])
+  })
 })

@@ -63,4 +63,36 @@ describe('noStaticRepeatKeyRule', () => {
     )
     expect(problems).toBeEmpty()
   })
+
+  test('should report pure built-in formula repeat key with static arguments', () => {
+    const problems = Array.from(
+      searchProject({
+        files: baseComponent({
+          type: 'function',
+          name: '@toddle/concatenate',
+          arguments: [
+            { name: '0', formula: { type: 'value', value: 'a' } },
+            { name: '1', formula: { type: 'value', value: 'b' } },
+          ],
+        }) as any,
+        rules: [noStaticRepeatKeyRule],
+      }),
+    )
+
+    expect(problems).toEqual([
+      {
+        code: 'no-static-repeat-key',
+        level: 'warning',
+        category: 'Quality',
+        path: ['components', 'test', 'nodes', 'root', 'repeatKey'],
+        info: {
+          title: 'Static repeat key',
+          description:
+            '**Repeat key** is static and will be the same for every repeated item. Use a unique value per item (e.g. an id from **ListItem.Item**) instead of a static value.',
+        },
+        details: { result: undefined },
+        fixes: undefined,
+      },
+    ])
+  })
 })

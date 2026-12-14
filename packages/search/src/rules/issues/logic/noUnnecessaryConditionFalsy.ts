@@ -6,15 +6,18 @@ export const noUnnecessaryConditionFalsy: IssueRule<unknown, FormulaNode> = {
   level: 'info',
   category: 'Quality',
   nodeTypes: 'formula',
-  visit: (report, { path, value }) => {
+  visit: (report, { path, value, component, files }) => {
     if (value.type !== 'and') {
       return
     }
 
     if (
       (value.arguments ?? []).some((arg) => {
-        const { result, isStatic } = contextlessEvaluateFormula(arg.formula)
-        return isStatic && Boolean(result) === false
+        const { hasResult, result } = contextlessEvaluateFormula(arg.formula, {
+          component,
+          files,
+        })
+        return hasResult && Boolean(result) === false
       })
     ) {
       report({

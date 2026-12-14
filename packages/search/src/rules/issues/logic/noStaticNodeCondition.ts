@@ -20,18 +20,23 @@ export const noStaticNodeCondition: IssueRule<
   level: 'warning',
   category: 'Quality',
   nodeTypes: 'formula',
-  visit: (report, { path, value }) => {
-    if (!(
-      path.length === 5 &&
-      path[0] === 'components' &&
-      path[2] === 'nodes' &&
-      path[4] === 'condition'
-    )) {
+  visit: (report, { path, value, component, files }) => {
+    if (
+      !(
+        path.length === 5 &&
+        path[0] === 'components' &&
+        path[2] === 'nodes' &&
+        path[4] === 'condition'
+      )
+    ) {
       return
     }
 
-    const { isStatic, result } = contextlessEvaluateFormula(value)
-    if (isStatic) {
+    const { hasResult, result } = contextlessEvaluateFormula(value, {
+      component,
+      files,
+    })
+    if (hasResult) {
       // - if truthy: "Condition is always true, you can safely remove the condition as it will always be rendered."
       // - if falsy: "Condition is always false, you can safely remove the entire node as it will never be rendered."
       report({

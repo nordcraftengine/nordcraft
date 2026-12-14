@@ -6,7 +6,7 @@ export const noUnnecessaryConditionTruthy: IssueRule<unknown, FormulaNode> = {
   level: 'info',
   category: 'Quality',
   nodeTypes: 'formula',
-  visit: (report, { path, value }) => {
+  visit: (report, { path, value, component, files }) => {
     if (value.type !== 'or') {
       return
     }
@@ -18,8 +18,11 @@ export const noUnnecessaryConditionTruthy: IssueRule<unknown, FormulaNode> = {
           return true
         }
 
-        const { result, isStatic } = contextlessEvaluateFormula(arg.formula)
-        return isStatic && Boolean(result) === true
+        const { hasResult, result } = contextlessEvaluateFormula(arg.formula, {
+          component,
+          files,
+        })
+        return hasResult && Boolean(result) === true
       })
     ) {
       report({

@@ -15,7 +15,7 @@ export const noReferenceAttributeInInstanceRule: IssueRule<
     if (
       (state?.projectDetails?.type === 'package' &&
         args.component.exported === true) ||
-      contextlessEvaluateFormula(args.component.customElement?.enabled)
+      contextlessEvaluateFormula(args.component.customElement?.enabled, args)
         .result === true
     ) {
       return

@@ -14,7 +14,7 @@ export const noUnreachableSwitchCaseRule: IssueRule<
   level: 'warning',
   category: 'Quality',
   nodeTypes: 'formula',
-  visit: (report, { nodeType, path, value }) => {
+  visit: (report, { nodeType, path, value, component, files }) => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (nodeType !== 'formula' || value.type !== 'switch') {
       return
@@ -27,8 +27,11 @@ export const noUnreachableSwitchCaseRule: IssueRule<
       if (!c) {
         return
       }
-      const { isStatic, result } = contextlessEvaluateFormula(c.condition)
-      if (!isStatic) {
+      const { hasResult, result } = contextlessEvaluateFormula(c.condition, {
+        component,
+        files,
+      })
+      if (!hasResult) {
         return
       }
       if (Boolean(result) === true) {
@@ -72,8 +75,11 @@ export const noUnreachableSwitchCaseRule: IssueRule<
         })
         continue
       }
-      const { isStatic, result } = contextlessEvaluateFormula(c.condition)
-      if (isStatic && Boolean(result) === true) {
+      const { hasResult, result } = contextlessEvaluateFormula(c.condition, {
+        component,
+        files,
+      })
+      if (hasResult && Boolean(result) === true) {
         alwaysTrueIndex = i
       }
     }
