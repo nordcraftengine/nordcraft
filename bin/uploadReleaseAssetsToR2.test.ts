@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
+import type { RuntimeReleaseManifest } from '../packages/ssr'
 import {
   buildRuntimeReleaseManifest,
   getContentType,
@@ -103,7 +104,7 @@ describe('uploadReleaseAssetsToR2', () => {
           backend: 'preview.backend.esm.js',
           staticAssets: [...RUNTIME_STATIC_ASSETS],
         },
-      })
+      } satisfies RuntimeReleaseManifest)
     })
   })
 

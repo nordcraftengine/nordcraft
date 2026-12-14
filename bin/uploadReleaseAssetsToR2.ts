@@ -4,6 +4,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import type { RuntimeReleaseManifest } from '../packages/ssr'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -56,28 +57,29 @@ export const getContentType = (filename: string) => {
   return 'application/octet-stream'
 }
 
-export const buildRuntimeReleaseManifest = (version: string) => ({
-  schemaVersion: RUNTIME_MANIFEST_SCHEMA_VERSION,
-  runtimeVersion: version,
-  compatibilityDate: RUNTIME_COMPATIBILITY_DATE,
-  compatibilityFlags: [] as string[],
-  production: {
-    backend: 'backend.esm.js',
-    staticAssets: [...RUNTIME_STATIC_ASSETS],
-    projectArtifacts: [
-      'project',
-      'routes',
-      'components',
-      'styles',
-      'customCode',
-      'pageComponentsJson',
-    ] as const,
-  },
-  preview: {
-    backend: 'preview.backend.esm.js',
-    staticAssets: [...RUNTIME_STATIC_ASSETS],
-  },
-})
+export const buildRuntimeReleaseManifest = (version: string) =>
+  ({
+    schemaVersion: RUNTIME_MANIFEST_SCHEMA_VERSION,
+    runtimeVersion: version,
+    compatibilityDate: RUNTIME_COMPATIBILITY_DATE,
+    compatibilityFlags: [] as string[],
+    production: {
+      backend: 'backend.esm.js',
+      staticAssets: [...RUNTIME_STATIC_ASSETS],
+      projectArtifacts: [
+        'project',
+        'routes',
+        'components',
+        'styles',
+        'customCode',
+        'pageComponentsJson',
+      ],
+    },
+    preview: {
+      backend: 'preview.backend.esm.js',
+      staticAssets: [...RUNTIME_STATIC_ASSETS],
+    },
+  }) satisfies RuntimeReleaseManifest
 
 export const isValidReleaseVersion = (version: string) => {
   const trimmed = version.trim()

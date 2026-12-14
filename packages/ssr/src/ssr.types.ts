@@ -157,3 +157,27 @@ export interface RedirectRoute extends BaseRoute {
 }
 
 export type Route = RewriteRoute | RedirectRoute
+
+export type RuntimeProjectArtifact =
+  | 'project'
+  | 'routes'
+  | 'components'
+  | 'styles'
+  | 'customCode'
+  | 'pageComponentsJson'
+
+export interface RuntimeReleaseManifest {
+  schemaVersion: 1
+  runtimeVersion: string
+  compatibilityDate: string
+  compatibilityFlags: string[]
+  production: {
+    backend: string
+    staticAssets: string[]
+    projectArtifacts: RuntimeProjectArtifact[]
+  }
+  preview: {
+    backend: string
+    staticAssets: string[]
+  }
+}
