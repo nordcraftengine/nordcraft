@@ -1,3 +1,4 @@
+import { toBoolean } from '@nordcraft/core'
 import type { ActionModelNode, IssueRule } from '../../../types'
 import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
 
@@ -46,7 +47,7 @@ export const noUnreachableActionSwitchCaseRule: IssueRule<
           packages: files.packages,
         },
       )
-      if (isStatic && isEvaluated && Boolean(result) === true) {
+      if (isStatic && isEvaluated && toBoolean(result)) {
         alwaysTrueIndex = i
       }
     }

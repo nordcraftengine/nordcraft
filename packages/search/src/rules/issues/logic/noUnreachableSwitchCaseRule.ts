@@ -1,3 +1,4 @@
+import { toBoolean } from '@nordcraft/core'
 import type { FormulaNode, IssueRule } from '../../../types'
 import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
 
@@ -38,7 +39,7 @@ export const noUnreachableSwitchCaseRule: IssueRule<
       if (!isStatic || !isEvaluated) {
         return
       }
-      if (Boolean(result) === true) {
+      if (toBoolean(result)) {
         report({
           path: [...path, 'default'],
           info: {
@@ -87,7 +88,7 @@ export const noUnreachableSwitchCaseRule: IssueRule<
           packages: files.packages,
         },
       )
-      if (isStatic && isEvaluated && Boolean(result) === true) {
+      if (isStatic && isEvaluated && toBoolean(result)) {
         alwaysTrueIndex = i
       }
     }

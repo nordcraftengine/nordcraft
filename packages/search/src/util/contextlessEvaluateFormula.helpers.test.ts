@@ -6,6 +6,8 @@ import {
 } from '@nordcraft/core'
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
+  getStdLibFormula,
+  isPureLibFormula,
   lookupBuiltinFormula,
   lookupCustomFormula,
   STATIC_UNKNOWN,
@@ -15,17 +17,6 @@ import {
   type EvaluationContext,
 } from './contextlessEvaluateFormula.helpers'
 
-const stdLibModulePath = '../../../lib/dist/formulas.js'
-const libFormulaModules = (await import(stdLibModulePath)) as Record<
-  string,
-  { default: FormulaHandler }
->
-
-const getStdLibFormula: FormulaLookup = (name) => {
-  const key = stripBuiltinPrefix(name)
-  return libFormulaModules[key]?.default
-}
-
 const emptyCtx: EvaluationContext = { component: undefined }
 
 describe('contextlessEvaluateFormula.helpers', () => {
@@ -34,6 +25,31 @@ describe('contextlessEvaluateFormula.helpers', () => {
       expect(stripBuiltinPrefix('@toddle/add')).toBe('add')
       expect(stripBuiltinPrefix('add')).toBe('add')
       expect(stripBuiltinPrefix('customFormula')).toBe('customFormula')
+    })
+  })
+
+  describe('isPureLibFormula and getStdLibFormula', () => {
+    test('classifies pure built-ins as pure and provides their handlers', () => {
+      expect(isPureLibFormula('@toddle/add')).toBe(true)
+      expect(isPureLibFormula('multiply')).toBe(true)
+      expect(typeof getStdLibFormula('@toddle/add')).toBe('function')
+      expect(typeof getStdLibFormula('multiply')).toBe('function')
+    })
+
+    test.each([
+      '@toddle/Id',
+      '@toddle/dateFromString',
+      '@toddle/formatDate',
+      '@toddle/formatNumber',
+      '@toddle/getCookie',
+      '@toddle/isServer',
+      '@toddle/now',
+      '@toddle/randomNumber',
+      '@toddle/range',
+      '@toddle/unknownFormula',
+    ])('excludes impure or unknown formula %s', (name) => {
+      expect(isPureLibFormula(name)).toBe(false)
+      expect(getStdLibFormula(name)).toBe(undefined)
     })
   })
 
@@ -119,40 +135,48 @@ describe('contextlessEvaluateFormula.helpers', () => {
       ],
     })
 
+    const unknownCall = functionFormula('@toddle/nonExistentBuiltin', {
+      arguments: [],
+    })
+
     test('skips concrete execution inside function scope', () => {
       expect(
-        tryApplyFormula(
-          addCall,
-          { component: undefined, toddle: { getFormula: getStdLibFormula } },
-          { inFunctionScope: true },
-        ),
+        tryApplyFormula(addCall, emptyCtx, { inFunctionScope: true }),
       ).toEqual(STATIC_UNKNOWN)
     })
 
-    test('returns STATIC_UNKNOWN when no handler is registered', () => {
-      expect(tryApplyFormula(addCall, emptyCtx)).toEqual(STATIC_UNKNOWN)
-    })
-
-    test('evaluates concretely using ctx.toddle.getFormula', () => {
-      expect(
-        tryApplyFormula(addCall, {
-          component: undefined,
-          toddle: { getFormula: getStdLibFormula },
-        }),
-      ).toEqual({
+    test('evaluates pure std-lib formulas by default without explicit handlers', () => {
+      expect(tryApplyFormula(addCall, emptyCtx)).toEqual({
         isStatic: true,
         isEvaluated: true,
         result: 5,
       } satisfies ContextlessEvaluation)
     })
 
-    test('falls back to globalThis.toddle.getFormula when ctx.toddle is omitted', () => {
-      globalObj.toddle = { getFormula: getStdLibFormula }
+    test('returns STATIC_UNKNOWN when no handler is available', () => {
+      expect(tryApplyFormula(unknownCall, emptyCtx)).toEqual(STATIC_UNKNOWN)
+    })
 
-      expect(tryApplyFormula(addCall, emptyCtx)).toEqual({
+    test('prefers ctx.toddle.getFormula and globalThis.toddle.getFormula over std-lib fallback', () => {
+      const customHandler: FormulaHandler = () => null
+
+      expect(
+        tryApplyFormula(unknownCall, {
+          component: undefined,
+          toddle: { getFormula: () => customHandler },
+        }),
+      ).toEqual({
         isStatic: true,
         isEvaluated: true,
-        result: 5,
+        result: null,
+      } satisfies ContextlessEvaluation)
+
+      globalObj.toddle = { getFormula: () => customHandler }
+
+      expect(tryApplyFormula(unknownCall, emptyCtx)).toEqual({
+        isStatic: true,
+        isEvaluated: true,
+        result: null,
       } satisfies ContextlessEvaluation)
     })
   })

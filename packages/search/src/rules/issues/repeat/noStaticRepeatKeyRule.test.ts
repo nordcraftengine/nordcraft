@@ -90,7 +90,7 @@ describe('noStaticRepeatKeyRule', () => {
           description:
             '**Repeat key** is static and will be the same for every repeated item. Use a unique value per item (e.g. an id from **ListItem.Item**) instead of a static value.',
         },
-        details: { result: undefined },
+        details: { result: 'ab' },
         fixes: undefined,
       },
     ])

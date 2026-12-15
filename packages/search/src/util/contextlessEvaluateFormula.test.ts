@@ -6,7 +6,6 @@ import {
   type ArrayOperation,
   type Component,
   type Formula,
-  type FormulaHandler,
   type FunctionArgument,
   type ObjectOperation,
   type RecordOperation,
@@ -18,18 +17,8 @@ import {
   DYNAMIC,
   STATIC_UNKNOWN,
   staticResult,
-  stripBuiltinPrefix,
   type EvaluationContext,
 } from './contextlessEvaluateFormula.helpers'
-
-const stdLibModulePath = '../../../lib/dist/formulas.js'
-const libFormulaModules = (await import(stdLibModulePath)) as Record<
-  string,
-  { default: FormulaHandler }
->
-
-const getStdLibFormula = (name: string): FormulaHandler | undefined =>
-  libFormulaModules[stripBuiltinPrefix(name)]?.default
 
 const arg = (formula: Formula, name?: string): FunctionArgument => ({
   ...(name !== undefined ? { name } : {}),
@@ -83,24 +72,13 @@ const switchOp = (
 
 const emptyCtx: EvaluationContext = { component: undefined }
 
-const withHandlers = (
-  extra: Partial<EvaluationContext> = {},
-): EvaluationContext => ({
-  component: undefined,
-  ...extra,
-  toddle: {
-    getFormula: getStdLibFormula,
-    ...extra.toddle,
-  },
-})
-
 const createComponent = (formulas: Component['formulas']): Component => ({
   name: 'TestComponent',
   formulas,
 })
 
 describe('contextlessEvaluateFormula', () => {
-  describe('values and missing formulas', () => {
+  describe('values, missing formulas, and malformed inputs', () => {
     test.each([
       ['null formula', null, staticResult(null)],
       ['undefined formula', undefined, staticResult(undefined)],
@@ -111,6 +89,25 @@ describe('contextlessEvaluateFormula', () => {
       ['undefined value', valueFormula(undefined), staticResult(undefined)],
     ])('evaluates %s', (_label, formula, expected) => {
       expect(contextlessEvaluateFormula(formula, emptyCtx)).toEqual(expected)
+    })
+
+    test('safely returns DYNAMIC for non-formula values and unknown formula types', () => {
+      const malformedInputs: unknown[] = [
+        'raw-string',
+        123,
+        true,
+        {},
+        { type: 'unknown-type' },
+        { type: 'function', arguments: [] },
+        { type: 'array', arguments: { invalid: true } },
+        { type: 'switch', cases: [null], default: valueFormula(1) },
+      ]
+
+      for (const input of malformedInputs) {
+        expect(contextlessEvaluateFormula(input as Formula, emptyCtx)).toEqual(
+          DYNAMIC,
+        )
+      }
     })
   })
 
@@ -149,22 +146,33 @@ describe('contextlessEvaluateFormula', () => {
     test('marks array static without result when an element is static but unevaluated', () => {
       const formula = arrayFormula(
         valueFormula(1),
-        functionFormula('@toddle/add', {
-          arguments: [arg(valueFormula(1), '0'), arg(valueFormula(2), '1')],
+        pathFormula(['Args', 'item']),
+      )
+      expect(
+        contextlessEvaluateFormula(formula, emptyCtx, {
+          inFunctionScope: true,
         }),
-      )
-      expect(contextlessEvaluateFormula(formula, emptyCtx)).toEqual(
-        STATIC_UNKNOWN,
-      )
+      ).toEqual(STATIC_UNKNOWN)
     })
 
-    test('evaluates static object and record formulas', () => {
+    test('evaluates static object and record formulas including legacy dictionary record entries', () => {
       const entries = { a: valueFormula(1), b: valueFormula('two') }
       expect(
         contextlessEvaluateFormula(objectFormula(entries), emptyCtx),
       ).toEqual(staticResult({ a: 1, b: 'two' }))
       expect(
         contextlessEvaluateFormula(recordFormula(entries), emptyCtx),
+      ).toEqual(staticResult({ a: 1, b: 'two' }))
+
+      const legacyRecord: unknown = {
+        type: 'record',
+        entries: {
+          a: { formula: valueFormula(1) },
+          b: { formula: valueFormula('two') },
+        },
+      }
+      expect(
+        contextlessEvaluateFormula(legacyRecord as Formula, emptyCtx),
       ).toEqual(staticResult({ a: 1, b: 'two' }))
     })
 
@@ -182,16 +190,16 @@ describe('contextlessEvaluateFormula', () => {
     })
 
     test('marks object and record static without result when an entry is unevaluated', () => {
-      const entries = {
-        a: functionFormula('@toddle/add', {
-          arguments: [arg(valueFormula(1), '0'), arg(valueFormula(2), '1')],
-        }),
-      }
+      const entries = { a: pathFormula(['Args', 'item']) }
       expect(
-        contextlessEvaluateFormula(objectFormula(entries), emptyCtx),
+        contextlessEvaluateFormula(objectFormula(entries), emptyCtx, {
+          inFunctionScope: true,
+        }),
       ).toEqual(STATIC_UNKNOWN)
       expect(
-        contextlessEvaluateFormula(recordFormula(entries), emptyCtx),
+        contextlessEvaluateFormula(recordFormula(entries), emptyCtx, {
+          inFunctionScope: true,
+        }),
       ).toEqual(STATIC_UNKNOWN)
     })
   })
@@ -290,18 +298,20 @@ describe('contextlessEvaluateFormula', () => {
       ).toEqual(DYNAMIC)
     })
 
-    test('preserves static-unknown when pure arguments lack handlers', () => {
-      const pureCall = functionFormula('@toddle/greaterThan', {
-        arguments: [arg(valueFormula(2), '0'), arg(valueFormula(1), '1')],
-      })
+    test('preserves static-unknown for unbound Args in function scope while still short-circuiting', () => {
+      const unboundArg = pathFormula(['Args', 'flag'])
 
       expect(
         contextlessEvaluateFormula(
           {
             type: 'and',
-            arguments: [{ formula: valueFormula(true) }, { formula: pureCall }],
+            arguments: [
+              { formula: valueFormula(true) },
+              { formula: unboundArg },
+            ],
           },
           emptyCtx,
+          { inFunctionScope: true },
         ),
       ).toEqual(STATIC_UNKNOWN)
 
@@ -311,10 +321,11 @@ describe('contextlessEvaluateFormula', () => {
             type: 'and',
             arguments: [
               { formula: valueFormula(false) },
-              { formula: pureCall },
+              { formula: unboundArg },
             ],
           },
           emptyCtx,
+          { inFunctionScope: true },
         ),
       ).toEqual(staticResult(false))
     })
@@ -390,27 +401,27 @@ describe('contextlessEvaluateFormula', () => {
     })
 
     test('handles static-unknown conditions conservatively based on reachable branches', () => {
-      const unevaluatedCond = functionFormula('@toddle/greaterThan', {
-        arguments: [arg(valueFormula(2), '0'), arg(valueFormula(1), '1')],
-      })
+      const unboundCond = pathFormula(['Args', 'flag'])
 
       expect(
         contextlessEvaluateFormula(
           switchOp(
-            [{ condition: unevaluatedCond, formula: valueFormula('yes') }],
+            [{ condition: unboundCond, formula: valueFormula('yes') }],
             valueFormula('no'),
           ),
           emptyCtx,
+          { inFunctionScope: true },
         ),
       ).toEqual(STATIC_UNKNOWN)
 
       expect(
         contextlessEvaluateFormula(
           switchOp(
-            [{ condition: unevaluatedCond, formula: valueFormula('yes') }],
+            [{ condition: unboundCond, formula: valueFormula('yes') }],
             pathFormula(['Variables', 'dynamicDefault']),
           ),
           emptyCtx,
+          { inFunctionScope: true },
         ),
       ).toEqual(DYNAMIC)
     })
@@ -437,16 +448,13 @@ describe('contextlessEvaluateFormula', () => {
         expected: undefined,
       },
     ])(
-      'evaluates pure built-in $label with and without handlers',
+      'evaluates pure built-in $label using @nordcraft/std-lib by default',
       ({ name, values, expected }) => {
         const formula = functionFormula(name, {
           arguments: values.map((v, i) => arg(valueFormula(v), String(i))),
         })
 
         expect(contextlessEvaluateFormula(formula, emptyCtx)).toEqual(
-          STATIC_UNKNOWN,
-        )
-        expect(contextlessEvaluateFormula(formula, withHandlers())).toEqual(
           staticResult(expected),
         )
       },
@@ -469,7 +477,7 @@ describe('contextlessEvaluateFormula', () => {
             functionFormula(name, {
               arguments: [arg(valueFormula('2026-01-01'))],
             }),
-            withHandlers(),
+            emptyCtx,
           ),
         ).toEqual(DYNAMIC)
       },
@@ -484,7 +492,7 @@ describe('contextlessEvaluateFormula', () => {
               arg(pathFormula(['Variables', 'n']), '1'),
             ],
           }),
-          withHandlers(),
+          emptyCtx,
         ),
       ).toEqual(DYNAMIC)
 
@@ -494,7 +502,7 @@ describe('contextlessEvaluateFormula', () => {
             package: 'my-package',
             arguments: [arg(valueFormula(1), '0'), arg(valueFormula(2), '1')],
           }),
-          withHandlers(),
+          emptyCtx,
         ),
       ).toEqual(DYNAMIC)
     })
@@ -506,34 +514,30 @@ describe('contextlessEvaluateFormula', () => {
 
       // Custom project formula calling an impure built-in must NOT be treated as pure built-in
       expect(
-        contextlessEvaluateFormula(
-          call,
-          withHandlers({
-            formulas: {
-              multiply: {
-                name: 'multiply',
-                arguments: [],
-                formula: functionFormula('@toddle/now'),
-              },
+        contextlessEvaluateFormula(call, {
+          component: undefined,
+          formulas: {
+            multiply: {
+              name: 'multiply',
+              arguments: [],
+              formula: functionFormula('@toddle/now'),
             },
-          }),
-        ),
+          },
+        }),
       ).toEqual(DYNAMIC)
 
       // Code formula shadowing a built-in name must NOT be treated as pure built-in
       expect(
-        contextlessEvaluateFormula(
-          call,
-          withHandlers({
-            formulas: {
-              multiply: {
-                name: 'multiply',
-                arguments: [],
-                handler: 'return Date.now()',
-              },
+        contextlessEvaluateFormula(call, {
+          component: undefined,
+          formulas: {
+            multiply: {
+              name: 'multiply',
+              arguments: [],
+              handler: 'return Date.now()',
             },
-          }),
-        ),
+          },
+        }),
       ).toEqual(DYNAMIC)
     })
 
@@ -556,9 +560,6 @@ describe('contextlessEvaluateFormula', () => {
       })
 
       expect(contextlessEvaluateFormula(mapFormula, emptyCtx)).toEqual(
-        STATIC_UNKNOWN,
-      )
-      expect(contextlessEvaluateFormula(mapFormula, withHandlers())).toEqual(
         staticResult([2, 4, 6]),
       )
 
@@ -580,7 +581,7 @@ describe('contextlessEvaluateFormula', () => {
         ],
       })
 
-      expect(contextlessEvaluateFormula(reduceFormula, withHandlers())).toEqual(
+      expect(contextlessEvaluateFormula(reduceFormula, emptyCtx)).toEqual(
         staticResult(6),
       )
     })
@@ -614,10 +615,10 @@ describe('contextlessEvaluateFormula', () => {
         ],
       })
 
-      expect(
-        contextlessEvaluateFormula(withParentCapture, withHandlers()),
-      ).toEqual(DYNAMIC)
-      expect(contextlessEvaluateFormula(withVariable, withHandlers())).toEqual(
+      expect(contextlessEvaluateFormula(withParentCapture, emptyCtx)).toEqual(
+        DYNAMIC,
+      )
+      expect(contextlessEvaluateFormula(withVariable, emptyCtx)).toEqual(
         DYNAMIC,
       )
     })
@@ -625,7 +626,8 @@ describe('contextlessEvaluateFormula', () => {
 
   describe('project, package, and component formulas', () => {
     test('evaluates regular project formulas including branching on Args', () => {
-      const ctx = withHandlers({
+      const ctx: EvaluationContext = {
+        component: undefined,
         formulas: {
           abs: {
             name: 'abs',
@@ -656,7 +658,7 @@ describe('contextlessEvaluateFormula', () => {
             formula: valueFormula(null),
           },
         },
-      })
+      }
 
       expect(
         contextlessEvaluateFormula(
@@ -666,10 +668,7 @@ describe('contextlessEvaluateFormula', () => {
       ).toEqual(staticResult(7))
 
       expect(
-        contextlessEvaluateFormula(functionFormula('alwaysNull'), {
-          component: undefined,
-          formulas: ctx.formulas,
-        }),
+        contextlessEvaluateFormula(functionFormula('alwaysNull'), ctx),
       ).toEqual(staticResult(null))
     })
 
@@ -704,7 +703,8 @@ describe('contextlessEvaluateFormula', () => {
     })
 
     test('preserves package context when a package formula calls an unqualified helper', () => {
-      const ctx = withHandlers({
+      const ctx: EvaluationContext = {
+        component: undefined,
         formulas: {
           // Pure project helper with the same name as the impure package helper
           helper: {
@@ -746,7 +746,7 @@ describe('contextlessEvaluateFormula', () => {
             },
           },
         },
-      })
+      }
 
       // Must resolve my-pkg:helper (impure), NOT root:helper (pure)
       expect(
@@ -797,7 +797,7 @@ describe('contextlessEvaluateFormula', () => {
         },
       })
 
-      const ctx = withHandlers({ component })
+      const ctx: EvaluationContext = { component }
 
       expect(
         contextlessEvaluateFormula(
@@ -806,9 +806,9 @@ describe('contextlessEvaluateFormula', () => {
         ),
       ).toEqual(staticResult(12))
 
-      expect(
-        contextlessEvaluateFormula(applyOp('alwaysNull'), { component }),
-      ).toEqual(staticResult(null))
+      expect(contextlessEvaluateFormula(applyOp('alwaysNull'), ctx)).toEqual(
+        staticResult(null),
+      )
 
       expect(contextlessEvaluateFormula(applyOp('readsVar'), ctx)).toEqual(
         DYNAMIC,

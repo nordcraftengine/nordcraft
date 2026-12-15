@@ -7,11 +7,52 @@ import {
   type Component,
   type CustomFormulaHandler,
   type FormulaContext,
+  type FormulaHandler,
   type FormulaLookup,
   type FunctionOperation,
   type GlobalFormulas,
   type Nullable,
 } from '@nordcraft/core'
+import * as libFormulas from '@nordcraft/std-lib/formulas'
+
+type LibFormulaName = keyof typeof libFormulas
+
+/**
+ * `@nordcraft/std-lib` formulas that must NOT be statically evaluated because
+ * they are non-deterministic, environment/locale/timezone-dependent, or unbounded.
+ */
+const NON_STATIC_LIB_FORMULAS: ReadonlySet<LibFormulaName> = new Set([
+  'Id',
+  'branchName',
+  'canShare',
+  'currentURL',
+  'dateFromString',
+  'formatDate',
+  'formatNumber',
+  'getCookie',
+  'getElementById',
+  'getFromLocalStorage',
+  'getFromSessionStorage',
+  'getHttpOnlyCookie',
+  'isServer',
+  'languages',
+  'now',
+  'randomNumber',
+  'range',
+  'shuffle',
+  'userAgent',
+])
+
+const PURE_LIB_FORMULA_HANDLERS: ReadonlyMap<string, FormulaHandler> = new Map(
+  (Object.keys(libFormulas) as LibFormulaName[])
+    .filter((name) => !NON_STATIC_LIB_FORMULAS.has(name))
+    .map((name) => [
+      name,
+      // Std-lib handlers return specific value types (`FormulaHandler<T>`), while
+      // `FormulaLookup` uses the unparameterized `FormulaHandler` (`T = void`).
+      ((args, ctx) => libFormulas[name].default(args, ctx)) as FormulaHandler,
+    ]),
+)
 
 /**
  * Context required to statically analyze and (when handlers are available) evaluate a formula.
@@ -54,7 +95,7 @@ export type DynamicEvaluation = {
 
 /**
  * Formula has no dynamic dependencies, but its concrete value could not be computed
- * (for example, a pure std-lib formula with no registered handler, or unbound `Args` inside a callback).
+ * (for example, an unavailable handler or unbound `Args` inside a callback).
  */
 export type StaticUnevaluatedEvaluation = {
   isStatic: true
@@ -102,6 +143,12 @@ export const staticResult = (result: unknown): StaticEvaluatedEvaluation => ({
 
 export const stripBuiltinPrefix = (name: string) =>
   name.startsWith(BUILTIN_PREFIX) ? name.slice(BUILTIN_PREFIX.length) : name
+
+export const isPureLibFormula = (name: string) =>
+  PURE_LIB_FORMULA_HANDLERS.has(stripBuiltinPrefix(name))
+
+export const getStdLibFormula: FormulaLookup = (name) =>
+  PURE_LIB_FORMULA_HANDLERS.get(stripBuiltinPrefix(name))
 
 const getGlobalFormulaLookup = (): FormulaLookup | undefined => {
   const globalObj: typeof globalThis & {
@@ -159,7 +206,8 @@ export const tryApplyFormula = (
   const getFormula: FormulaLookup = (name) => {
     const handler =
       lookupBuiltinFormula(ctx.toddle?.getFormula, name) ??
-      lookupBuiltinFormula(globalLookup, name)
+      lookupBuiltinFormula(globalLookup, name) ??
+      getStdLibFormula(name)
     if (!handler) {
       hasMissingFormula = true
     }

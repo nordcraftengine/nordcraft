@@ -153,4 +153,63 @@ describe('noUnreachableActionSwitchCaseRule', () => {
     )
     expect(problems).toBeEmpty()
   })
+
+  test('should treat 0 and empty string conditions as always true under toBoolean semantics', () => {
+    const problems = Array.from(
+      searchProject({
+        files: filesWithSwitchAction(
+          switchAction([caseWith(0), caseWith(true)]),
+        ),
+        rules: [noUnreachableActionSwitchCaseRule],
+      }),
+    )
+
+    expect(problems).toEqual([
+      {
+        code: 'no-unreachable-action-switch-case',
+        level: 'warning',
+        category: 'Quality',
+        path: [
+          'components',
+          'test',
+          'nodes',
+          'root',
+          'events',
+          'onClick',
+          'actions',
+          '0',
+          'cases',
+          1,
+        ],
+        info: {
+          title: 'Unreachable switch case',
+          description:
+            'This **switch case** comes after a case that is always true (case 1) and can never be reached. Consider removing it.',
+        },
+        details: { alwaysTrueIndex: 0, unreachableIndex: 1 },
+      },
+      {
+        code: 'no-unreachable-action-switch-case',
+        level: 'warning',
+        category: 'Quality',
+        path: [
+          'components',
+          'test',
+          'nodes',
+          'root',
+          'events',
+          'onClick',
+          'actions',
+          '0',
+          'default',
+        ],
+        info: {
+          title: 'Unreachable switch default',
+          description:
+            'The **switch default** comes after a case that is always true (case 1) and can never be reached. Consider removing it.',
+        },
+        details: { alwaysTrueIndex: 0, unreachableIndex: 2 },
+      },
+    ])
+  })
 })

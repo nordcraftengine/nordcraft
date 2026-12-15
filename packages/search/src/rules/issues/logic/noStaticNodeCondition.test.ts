@@ -377,7 +377,7 @@ describe('noStaticNodeCondition', () => {
     ])
   })
 
-  test('should not report a pure built-in condition when its result cannot be evaluated', () => {
+  test('should report a pure built-in condition that statically evaluates to true', () => {
     const problems = Array.from(
       searchProject({
         files: {
@@ -414,6 +414,122 @@ describe('noStaticNodeCondition', () => {
       }),
     )
 
+    expect(problems).toEqual([
+      {
+        code: 'no-static-node-condition',
+        level: 'warning',
+        category: 'Quality',
+        path: ['components', 'test', 'nodes', 'root', 'condition'],
+        info: {
+          title: 'Unnecessary show/hide, value is always truthy',
+          description:
+            'Condition always evaluates to **show** the element. Consider removing the show/hide formula.',
+        },
+        details: { result: true },
+        fixes: [
+          {
+            type: 'remove-condition',
+            message: 'Remove unnecessary show/hide',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
+      },
+    ])
+  })
+
+  test('should not report an impure built-in condition', () => {
+    const problems = Array.from(
+      searchProject({
+        files: {
+          components: {
+            test: {
+              name: 'test',
+              nodes: {
+                root: {
+                  type: 'element',
+                  attrs: {},
+                  classes: {},
+                  events: {},
+                  tag: 'div',
+                  children: [],
+                  style: {},
+                  condition: {
+                    type: 'function',
+                    name: '@toddle/now',
+                    arguments: [],
+                  },
+                },
+              },
+              formulas: {},
+              apis: {},
+              attributes: {},
+              variables: {},
+            },
+          },
+        },
+        rules: [noStaticNodeCondition],
+      }),
+    )
+
     expect(problems).toEqual([])
+  })
+
+  test('should treat empty string (e.g. @toddle/concatenate("")) as truthy under toBoolean semantics', () => {
+    const problems = Array.from(
+      searchProject({
+        files: {
+          components: {
+            test: {
+              name: 'test',
+              nodes: {
+                root: {
+                  type: 'element',
+                  attrs: {},
+                  classes: {},
+                  events: {},
+                  tag: 'div',
+                  children: [],
+                  style: {},
+                  condition: {
+                    type: 'function',
+                    name: '@toddle/concatenate',
+                    arguments: [
+                      { name: '0', formula: { type: 'value', value: '' } },
+                    ],
+                  },
+                },
+              },
+              formulas: {},
+              apis: {},
+              attributes: {},
+              variables: {},
+            },
+          },
+        },
+        rules: [noStaticNodeCondition],
+      }),
+    )
+
+    expect(problems).toEqual([
+      {
+        code: 'no-static-node-condition',
+        level: 'warning',
+        category: 'Quality',
+        path: ['components', 'test', 'nodes', 'root', 'condition'],
+        info: {
+          title: 'Unnecessary show/hide, value is always truthy',
+          description:
+            'Condition always evaluates to **show** the element. Consider removing the show/hide formula.',
+        },
+        details: { result: '' },
+        fixes: [
+          {
+            type: 'remove-condition',
+            message: 'Remove unnecessary show/hide',
+            scopes: ['instance', 'component', 'project'],
+          },
+        ],
+      },
+    ])
   })
 })

@@ -1,5 +1,6 @@
 import {
   BUILTIN_PREFIX,
+  isFormula,
   isToddleFormula,
   toBoolean,
   type ApplyOperation,
@@ -10,37 +11,89 @@ import {
 } from '@nordcraft/core'
 import {
   DYNAMIC,
+  isPureLibFormula,
   lookupCustomFormula,
   STATIC_UNKNOWN,
   staticResult,
-  stripBuiltinPrefix,
   tryApplyFormula,
   type ContextlessEvaluation,
   type EvaluationContext,
   type EvaluationState,
 } from './contextlessEvaluateFormula.helpers'
-import { PURE_LIB_FORMULAS } from './pureLibFormulas'
+
+const toFormulaList = (
+  args: Nullable<Array<{ formula: Formula }>>,
+): Array<
+  Nullable<{ formula?: Nullable<Formula>; isFunction?: Nullable<boolean> }>
+> | null => {
+  if (args == null) {
+    return []
+  }
+  return Array.isArray(args) ? args : null
+}
 
 const areArgumentsStatic = (
   args: Nullable<FunctionArgument[]>,
   ctx: EvaluationContext,
   state?: EvaluationState,
-) =>
-  (args ?? []).every(
+) => {
+  const list = toFormulaList(args)
+  if (!list) {
+    return false
+  }
+  return list.every(
     (arg) =>
+      arg != null &&
       contextlessEvaluateFormula(
         arg.formula,
         ctx,
         arg.isFunction ? { ...state, inFunctionScope: true } : state,
       ).isStatic,
   )
+}
+
+const normalizeKeyedEntries = (
+  entries: unknown,
+): Array<{ name: unknown; formula: Nullable<Formula> }> | null => {
+  if (entries == null) {
+    return []
+  }
+  if (Array.isArray(entries)) {
+    const normalized: Array<{ name: unknown; formula: Nullable<Formula> }> = []
+    for (const entry of entries) {
+      if (entry == null || typeof entry !== 'object') {
+        return null
+      }
+      const typed = entry as { name?: unknown; formula?: Nullable<Formula> }
+      normalized.push({ name: typed.name, formula: typed.formula })
+    }
+    return normalized
+  }
+  if (typeof entries === 'object') {
+    const normalized: Array<{ name: unknown; formula: Nullable<Formula> }> = []
+    for (const [name, value] of Object.entries(entries)) {
+      if (value == null || typeof value !== 'object') {
+        return null
+      }
+      const typed = value as { formula?: Nullable<Formula> }
+      normalized.push({ name, formula: typed.formula })
+    }
+    return normalized
+  }
+  return null
+}
 
 const evaluateKeyedEntries = (
-  entries: Nullable<FunctionArgument[]>,
+  entries: unknown,
   ctx: EvaluationContext,
   state?: EvaluationState,
 ): ContextlessEvaluation => {
-  const evaluated = (entries ?? []).map((entry) => ({
+  const normalized = normalizeKeyedEntries(entries)
+  if (!normalized) {
+    return DYNAMIC
+  }
+
+  const evaluated = normalized.map((entry) => ({
     name: entry.name,
     eval: contextlessEvaluateFormula(entry.formula, ctx, state),
   }))
@@ -112,6 +165,9 @@ export const contextlessEvaluateFormula = (
   if (!formula) {
     return staticResult(formula)
   }
+  if (!isFormula(formula)) {
+    return DYNAMIC
+  }
 
   switch (formula.type) {
     case 'value':
@@ -130,8 +186,14 @@ export const contextlessEvaluateFormula = (
       return DYNAMIC
 
     case 'array': {
-      const results = (formula.arguments ?? []).map((arg) =>
-        contextlessEvaluateFormula(arg.formula, ctx, state),
+      const args = toFormulaList(formula.arguments)
+      if (!args) {
+        return DYNAMIC
+      }
+      const results = args.map((arg) =>
+        arg != null
+          ? contextlessEvaluateFormula(arg.formula, ctx, state)
+          : DYNAMIC,
       )
       if (!results.every((res) => res.isStatic)) {
         return DYNAMIC
@@ -149,8 +211,14 @@ export const contextlessEvaluateFormula = (
       return evaluateKeyedEntries(formula.entries, ctx, state)
 
     case 'and': {
-      const results = (formula.arguments ?? []).map((arg) =>
-        contextlessEvaluateFormula(arg.formula, ctx, state),
+      const args = toFormulaList(formula.arguments)
+      if (!args) {
+        return DYNAMIC
+      }
+      const results = args.map((arg) =>
+        arg != null
+          ? contextlessEvaluateFormula(arg.formula, ctx, state)
+          : DYNAMIC,
       )
       if (results.some((res) => res.isEvaluated && !toBoolean(res.result))) {
         return staticResult(false)
@@ -165,8 +233,14 @@ export const contextlessEvaluateFormula = (
     }
 
     case 'or': {
-      const results = (formula.arguments ?? []).map((arg) =>
-        contextlessEvaluateFormula(arg.formula, ctx, state),
+      const args = toFormulaList(formula.arguments)
+      if (!args) {
+        return DYNAMIC
+      }
+      const results = args.map((arg) =>
+        arg != null
+          ? contextlessEvaluateFormula(arg.formula, ctx, state)
+          : DYNAMIC,
       )
       if (results.some((res) => res.isEvaluated && toBoolean(res.result))) {
         return staticResult(true)
@@ -181,8 +255,14 @@ export const contextlessEvaluateFormula = (
     }
 
     case 'switch': {
+      if (formula.cases != null && !Array.isArray(formula.cases)) {
+        return DYNAMIC
+      }
       let hasUnknownCondition = false
       for (const switchCase of formula.cases ?? []) {
+        if (!switchCase) {
+          return DYNAMIC
+        }
         const conditionEval = contextlessEvaluateFormula(
           switchCase.condition,
           ctx,
@@ -225,6 +305,9 @@ export const contextlessEvaluateFormula = (
     }
 
     case 'function': {
+      if (typeof formula.name !== 'string') {
+        return DYNAMIC
+      }
       const activePackage = state?.package ?? ctx.package ?? undefined
       const packageName = formula.package ?? activePackage
       const isBuiltin = formula.name.startsWith(BUILTIN_PREFIX)
@@ -253,10 +336,7 @@ export const contextlessEvaluateFormula = (
 
       const canBeBuiltin =
         (isBuiltin && !formula.package) || (!isBuiltin && !packageName)
-      if (
-        canBeBuiltin &&
-        PURE_LIB_FORMULAS.has(stripBuiltinPrefix(formula.name))
-      ) {
+      if (canBeBuiltin && isPureLibFormula(formula.name)) {
         if (!areArgumentsStatic(formula.arguments, ctx, state)) {
           return DYNAMIC
         }
@@ -267,6 +347,9 @@ export const contextlessEvaluateFormula = (
     }
 
     case 'apply': {
+      if (typeof formula.name !== 'string') {
+        return DYNAMIC
+      }
       const componentFormula = ctx.component?.formulas?.[formula.name]
       if (!componentFormula) {
         return DYNAMIC
