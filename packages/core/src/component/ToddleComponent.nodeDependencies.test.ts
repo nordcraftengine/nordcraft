@@ -57,7 +57,11 @@ const nodesComponent: Component = {
           trigger: 'click',
           actions: [
             { type: 'TriggerWorkflow', workflow: 'toggle', parameters: {} },
-            { type: 'TriggerEvent', event: 'Clicked', data: valueFormula(null) },
+            {
+              type: 'TriggerEvent',
+              event: 'Clicked',
+              data: valueFormula(null),
+            },
           ],
         },
       },
