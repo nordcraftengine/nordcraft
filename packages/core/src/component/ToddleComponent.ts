@@ -29,7 +29,10 @@ export type ComponentItemSection = keyof Pick<
  * A variable, formula, workflow, API or node of a component, as
  * [section, key]
  */
-export type ComponentItem = [ComponentItemSection | 'nodes', string]
+export type ComponentItem = [
+  keyof Pick<Component, ComponentItemSection | 'nodes'>,
+  string,
+]
 
 const isStdLibName = (name: string) => name.startsWith(BUILTIN_PREFIX)
 
