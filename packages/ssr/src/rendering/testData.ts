@@ -19,7 +19,6 @@ import type {
   PageRoute,
   SetURLParameterAction,
   SlotNodeModel,
-  StyleVariant,
   SwitchActionModel,
   TextNodeModel,
   VariableActionModel,
@@ -443,18 +442,6 @@ const removeCustomPropertiesTestData = (
   customProperties: Record<CustomPropertyName, CustomProperty>,
 ) => mapValues(customProperties, removeFormulaWrapperTestData)
 
-const removeVariantsTestData = (variants: StyleVariant[]): StyleVariant[] =>
-  variants.map((variant) =>
-    variant.customProperties
-      ? {
-          ...variant,
-          customProperties: removeCustomPropertiesTestData(
-            variant.customProperties,
-          ),
-        }
-      : variant,
-  )
-
 const processNodes = (
   nodes: Component['nodes'],
 ): Record<string, NodeModel> | undefined => {
@@ -507,15 +494,14 @@ const processNodes = (
                   ),
                 }
               : undefined),
+            // Leave variant customProperties formulas intact: getClassName hashes each variant whole,
+            // and createStylesheet runs on raw components while SSR/client hash stripped nodes.
             ...(value.customProperties
               ? {
                   customProperties: removeCustomPropertiesTestData(
                     value.customProperties,
                   ),
                 }
-              : undefined),
-            ...(value.variants
-              ? { variants: removeVariantsTestData(value.variants) }
               : undefined),
           }
           return [
@@ -585,9 +571,6 @@ const processNodes = (
                     value.customProperties,
                   ),
                 }
-              : undefined),
-            ...(value.variants
-              ? { variants: removeVariantsTestData(value.variants) }
               : undefined),
           }
           return [

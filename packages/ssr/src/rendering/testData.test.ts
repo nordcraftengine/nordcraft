@@ -1,6 +1,13 @@
 import type { Component, Formula } from '@nordcraft/core'
-import { ApiMethod, HeadTagTypes, valueFormula } from '@nordcraft/core'
+import {
+  ApiMethod,
+  createStylesheet,
+  HeadTagTypes,
+  theme,
+  valueFormula,
+} from '@nordcraft/core'
 import { describe, expect, test } from 'bun:test'
+import { getStaticClassName } from './staticCache'
 import { removeTestData } from './testData'
 
 describe('removeTestData', () => {
@@ -1051,7 +1058,7 @@ describe('removeTestData', () => {
               hover: true,
               style: { color: 'red' },
               customProperties: {
-                '--hover-color': { formula: cleanFormula('el-var-cp') },
+                '--hover-color': { formula: noisyFormula('el-var-cp') },
               },
             },
           ],
@@ -1081,7 +1088,7 @@ describe('removeTestData', () => {
               focus: true,
               style: {},
               customProperties: {
-                '--comp-var-cp': { formula: cleanFormula('comp-var-cp') },
+                '--comp-var-cp': { formula: noisyFormula('comp-var-cp') },
               },
             },
           ],
@@ -1555,5 +1562,65 @@ describe('removeTestData', () => {
         ],
       },
     } satisfies Component)
+  })
+
+  test('it preserves CSS class hash parity with createStylesheet when style variants have custom property formulas', () => {
+    const component: Component = {
+      name: 'test',
+      nodes: {
+        root: {
+          type: 'element',
+          tag: 'button',
+          style: { padding: '24px' },
+          variants: [
+            {
+              hover: true,
+              style: { background: 'var(--bg)' },
+              customProperties: {
+                '--bg': {
+                  formula: {
+                    type: 'function',
+                    name: '@toddle/concatenate',
+                    display_name: 'Concatenate',
+                    variableArguments: true,
+                    arguments: [
+                      {
+                        name: 'First',
+                        formula: { type: 'value', value: 'red' },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+        emptyVariants: {
+          type: 'element',
+          tag: 'div',
+          style: { display: 'flex' },
+          variants: [],
+        },
+      },
+    }
+
+    const stripped = removeTestData(component)
+    const rootNode = stripped.nodes?.root
+    const emptyVariantsNode = stripped.nodes?.emptyVariants
+    if (rootNode?.type !== 'element' || emptyVariantsNode?.type !== 'element') {
+      throw new Error('Expected element nodes')
+    }
+
+    const stylesheet = createStylesheet(
+      component,
+      [component],
+      { defaultTheme: theme },
+      { includeResetStyle: false, createFontFaces: false },
+    )
+
+    expect([
+      stylesheet.includes(`.${getStaticClassName(rootNode)} {`),
+      stylesheet.includes(`.${getStaticClassName(emptyVariantsNode)} {`),
+    ]).toEqual([true, true])
   })
 })
