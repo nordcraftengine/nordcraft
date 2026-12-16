@@ -980,7 +980,13 @@ describe('removeTestData', () => {
               },
             },
           ],
-          children: ['txt', 'child', 'slot1'],
+          children: ['txt', 'child', 'slot1', 'emptyVariantsEl'],
+        },
+        emptyVariantsEl: {
+          type: 'element',
+          tag: 'span',
+          variants: [],
+          children: [],
         },
         txt: {
           type: 'text',
@@ -1049,7 +1055,11 @@ describe('removeTestData', () => {
               },
             },
           ],
-          children: ['txt', 'child', 'slot1'],
+          children: ['txt', 'child', 'slot1', 'emptyVariantsEl'],
+        },
+        emptyVariantsEl: {
+          type: 'element',
+          tag: 'span',
         },
         txt: {
           type: 'text',
