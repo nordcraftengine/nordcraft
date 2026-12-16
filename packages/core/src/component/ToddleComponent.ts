@@ -22,17 +22,14 @@ import { isPageComponent } from './isPageComponent'
 
 export type ComponentItemSection = keyof Pick<
   Component,
-  'variables' | 'formulas' | 'workflows' | 'apis'
+  'variables' | 'formulas' | 'workflows' | 'apis' | 'nodes'
 >
 
 /**
  * A variable, formula, workflow, API or node of a component, as
  * [section, key]
  */
-export type ComponentItem = [
-  keyof Pick<Component, ComponentItemSection | 'nodes'>,
-  string,
-]
+export type ComponentItem = [ComponentItemSection, string]
 
 const isStdLibName = (name: string) => name.startsWith(BUILTIN_PREFIX)
 
@@ -181,7 +178,8 @@ export class ToddleComponent<Handler> {
    * workflows by provider key.
    */
   itemDependencies(items: ComponentItem[]) {
-    const found: Record<ComponentItemSection, Set<string>> = {
+    type DependencySection = Exclude<ComponentItemSection, 'nodes'>
+    const found: Record<DependencySection, Set<string>> = {
       variables: new Set<string>(),
       formulas: new Set<string>(),
       workflows: new Set<string>(),
@@ -214,7 +212,7 @@ export class ToddleComponent<Handler> {
         }
       }
     }
-    const add = (item: [ComponentItemSection, string]) => {
+    const add = (item: [DependencySection, string]) => {
       if (seen.has(itemId(item)) || !this.hasItem(item)) {
         return
       }
