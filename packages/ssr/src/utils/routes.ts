@@ -37,6 +37,7 @@ export type Files = Record<string, ProjectFilesWithCustomCode>
 export type ProjectWithConfig = {
   project: ToddleProject
   config: ProjectFiles['config']
+  bodyEndHtml?: string
 }
 
 export const splitRoutes = ({

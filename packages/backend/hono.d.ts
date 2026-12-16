@@ -18,6 +18,8 @@ export interface HonoProject {
   // Holds project info such as sitemap, robots and icon
   project: ToddleProject
   config: ProjectFiles['config']
+  // Optional raw HTML appended at the bottom of <body> (e.g. branding)
+  bodyEndHtml?: string
 }
 
 export interface HonoRoutes {

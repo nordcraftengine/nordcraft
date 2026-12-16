@@ -46,6 +46,7 @@ export const nordcraftPage = async ({
   status,
   options,
   cacheBuster,
+  bodyEndHtml,
 }: {
   hono: Context<HonoEnv<any>>
   project: ToddleProject
@@ -54,6 +55,7 @@ export const nordcraftPage = async ({
   status: ContentfulStatusCode
   options: PageLoaderUrls
   cacheBuster?: string
+  bodyEndHtml?: string
 }) => {
   const usesCustomCode = files.customCode
   const nordcraftPageTimingKey = 'nordcraftPage'
@@ -232,7 +234,7 @@ export const nordcraftPage = async ({
         </head>
         <body>
           <div id="App">${raw(body)}</div>
-          ${raw(bodyScripts.join('\n'))}
+          ${raw(bodyScripts.join('\n'))}${bodyEndHtml ? raw(`\n${bodyEndHtml}`) : ''}
         </body>
       </html>`,
     statusCode,
