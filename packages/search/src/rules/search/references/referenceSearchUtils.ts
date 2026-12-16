@@ -6,10 +6,7 @@ import {
 } from '../../../util/parseSearchQuery'
 
 export type ComponentMemberType =
-  | 'formulas'
-  | 'workflows'
-  | 'attributes'
-  | 'apis'
+  'formulas' | 'workflows' | 'attributes' | 'apis'
 
 const CSS_VAR_REGEX = /var\(\s*(--[\w-]+)/g
 
