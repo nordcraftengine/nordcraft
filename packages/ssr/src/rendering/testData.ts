@@ -8,10 +8,18 @@ import type {
   ComponentWorkflow,
   CustomActionArgument,
   CustomActionModel,
+  CustomProperty,
+  CustomPropertyName,
   EventActionModel,
+  EventModel,
+  FunctionArgument,
+  MetaEntry,
   NodeModel,
   Nullable,
+  PageRoute,
   SetURLParameterAction,
+  SlotNodeModel,
+  StyleVariant,
   SwitchActionModel,
   TextNodeModel,
   VariableActionModel,
@@ -24,6 +32,7 @@ import {
   isFormula,
   isLegacyApi,
   mapObject,
+  mapValues,
   omitKeys,
   type ApplyOperation,
   type Formula,
@@ -52,14 +61,7 @@ export const removeTestData = (component: Component): Component => {
       nodes: processNodes(component.nodes),
       ...(component.route
         ? {
-            route: {
-              ...component.route,
-              path: component.route.path.map((p) => omitKeys(p, ['testValue'])),
-              query: mapObject(component.route.query, ([key, value]) => [
-                key,
-                omitKeys(value, ['testValue']),
-              ]),
-            },
+            route: removeRouteTestData(component.route),
           }
         : {}),
       ...(component.formulas
@@ -90,7 +92,13 @@ export const removeTestData = (component: Component): Component => {
                 ([_, variable]) => isDefined(variable),
               ),
               // On legacy variables, the name was persisted as part of the variable itself, but it's redundant information and should be removed
-              ([key, variable]) => [key, omitKeys(variable, ['name'])],
+              ([key, variable]) => [
+                key,
+                {
+                  ...omitKeys(variable, ['name']),
+                  initialValue: removeFormulaTestData(variable.initialValue),
+                },
+              ],
             ),
           }
         : {}),
@@ -124,27 +132,29 @@ export const removeTestData = (component: Component): Component => {
           component.apis ?? {},
           ([_, api]) => isDefined(api),
         ),
-        ([key, api]) => [
-          key,
-          // service and servicePath are only necessary in the editor. All information about an API
-          // request is available on the api object itself
-          isLegacyApi(api) ? api : omitKeys(api, ['service', 'servicePath']),
-        ],
+        ([key, api]) => [key, removeApiTestData(api)],
       ),
       ...(component.onLoad
         ? {
-            onLoad: {
-              ...component.onLoad,
-              actions: component.onLoad.actions?.map(removeActionTestData),
-            },
+            onLoad: removeEventTestData(component.onLoad),
           }
         : undefined),
       ...(component.onAttributeChange
         ? {
-            onAttributeChange: {
-              ...component.onAttributeChange,
-              actions:
-                component.onAttributeChange.actions?.map(removeActionTestData),
+            onAttributeChange: removeEventTestData(component.onAttributeChange),
+          }
+        : undefined),
+      ...(component.customElement
+        ? {
+            customElement: {
+              ...component.customElement,
+              ...(component.customElement.enabled
+                ? {
+                    enabled: removeFormulaTestData(
+                      component.customElement.enabled,
+                    ),
+                  }
+                : undefined),
             },
           }
         : undefined),
@@ -170,6 +180,281 @@ export const removeTestData = (component: Component): Component => {
   )
 }
 
+const removeFormulaWrapperTestData = <T extends { formula: Formula }>(
+  wrapper: T,
+): T => ({
+  ...wrapper,
+  formula: removeFormulaTestData(wrapper.formula),
+})
+
+const removeEventTestData = (event: EventModel): EventModel => ({
+  ...event,
+  actions: event.actions?.map(removeActionTestData),
+})
+
+const removeRouteTestData = (route: PageRoute): PageRoute => ({
+  ...route,
+  path: route.path.map((p) => omitKeys(p, ['testValue'])),
+  query: mapObject(route.query, ([key, value]) => [
+    key,
+    omitKeys(value, ['testValue']),
+  ]),
+  ...(route.response
+    ? {
+        response: {
+          ...route.response,
+          ...(route.response.status
+            ? { status: removeFormulaTestData(route.response.status) }
+            : undefined),
+          ...(route.response.headers
+            ? {
+                headers: mapValues(route.response.headers, (header) =>
+                  isDefined(header) && isFormula(header)
+                    ? removeFormulaTestData(header)
+                    : header,
+                ),
+              }
+            : undefined),
+        },
+      }
+    : undefined),
+  ...(route.info
+    ? {
+        info: {
+          ...route.info,
+          ...(route.info.language
+            ? {
+                language: removeFormulaWrapperTestData(route.info.language),
+              }
+            : undefined),
+          ...(route.info.theme
+            ? {
+                theme: removeFormulaWrapperTestData(route.info.theme),
+              }
+            : undefined),
+          ...(route.info.title
+            ? {
+                title: removeFormulaWrapperTestData(route.info.title),
+              }
+            : undefined),
+          ...(route.info.description
+            ? {
+                description: removeFormulaWrapperTestData(
+                  route.info.description,
+                ),
+              }
+            : undefined),
+          ...(route.info.icon
+            ? {
+                icon: removeFormulaWrapperTestData(route.info.icon),
+              }
+            : undefined),
+          ...(route.info.charset
+            ? {
+                charset: removeFormulaWrapperTestData(route.info.charset),
+              }
+            : undefined),
+          ...(route.info.meta
+            ? {
+                meta: mapValues(route.info.meta, removeMetaEntryTestData),
+              }
+            : undefined),
+        },
+      }
+    : undefined),
+})
+
+const removeMetaEntryTestData = (entry: MetaEntry): MetaEntry => ({
+  ...entry,
+  ...(entry.content
+    ? { content: removeFormulaTestData(entry.content) }
+    : undefined),
+  ...(entry.enabled
+    ? { enabled: removeFormulaTestData(entry.enabled) }
+    : undefined),
+  ...(entry.attrs
+    ? {
+        attrs: mapValues(entry.attrs, (attr) =>
+          isDefined(attr) ? removeFormulaTestData(attr) : attr,
+        ),
+      }
+    : undefined),
+})
+
+const removeApiTestData = (api: ComponentAPI): ComponentAPI => {
+  if (isLegacyApi(api)) {
+    return {
+      ...api,
+      ...(api.autoFetch
+        ? { autoFetch: removeFormulaTestData(api.autoFetch) }
+        : undefined),
+      ...(api.url ? { url: removeFormulaTestData(api.url) } : undefined),
+      ...(api.body ? { body: removeFormulaTestData(api.body) } : undefined),
+      ...(api.path
+        ? { path: api.path.map(removeFormulaWrapperTestData) }
+        : undefined),
+      ...(api.queryParams
+        ? {
+            queryParams: mapValues(
+              api.queryParams,
+              removeFormulaWrapperTestData,
+            ),
+          }
+        : undefined),
+      ...(api.headers
+        ? {
+            headers: isFormula(api.headers)
+              ? removeFormulaTestData(api.headers)
+              : mapValues(api.headers, removeFormulaTestData),
+          }
+        : undefined),
+      ...(api.onCompleted
+        ? { onCompleted: removeEventTestData(api.onCompleted) }
+        : undefined),
+      ...(api.onFailed
+        ? { onFailed: removeEventTestData(api.onFailed) }
+        : undefined),
+    }
+  }
+
+  return {
+    // service and servicePath are only necessary in the editor. All information about an API
+    // request is available on the api object itself
+    ...omitKeys(api, ['service', 'servicePath']),
+    ...(api.url ? { url: removeFormulaTestData(api.url) } : undefined),
+    ...(api.autoFetch
+      ? { autoFetch: removeFormulaTestData(api.autoFetch) }
+      : undefined),
+    ...(api.body ? { body: removeFormulaTestData(api.body) } : undefined),
+    ...(api.hash
+      ? { hash: removeFormulaWrapperTestData(api.hash) }
+      : undefined),
+    ...(api.path
+      ? { path: mapValues(api.path, removeFormulaWrapperTestData) }
+      : undefined),
+    ...(api.queryParams
+      ? {
+          queryParams: mapValues(api.queryParams, (param) => ({
+            ...param,
+            formula: removeFormulaTestData(param.formula),
+            ...(param.enabled
+              ? { enabled: removeFormulaTestData(param.enabled) }
+              : undefined),
+          })),
+        }
+      : undefined),
+    ...(api.headers
+      ? {
+          headers: mapValues(api.headers, (header) => ({
+            ...header,
+            formula: removeFormulaTestData(header.formula),
+            ...(header.enabled
+              ? { enabled: removeFormulaTestData(header.enabled) }
+              : undefined),
+          })),
+        }
+      : undefined),
+    inputs: mapValues(api.inputs, (input) => ({
+      ...input,
+      ...(input.formula
+        ? { formula: removeFormulaTestData(input.formula) }
+        : undefined),
+    })),
+    ...(api.server
+      ? {
+          server: {
+            ...api.server,
+            ...(api.server.proxy
+              ? {
+                  proxy: {
+                    ...api.server.proxy,
+                    enabled: removeFormulaWrapperTestData(
+                      api.server.proxy.enabled,
+                    ),
+                    ...(api.server.proxy.useTemplatesInBody
+                      ? {
+                          useTemplatesInBody: removeFormulaWrapperTestData(
+                            api.server.proxy.useTemplatesInBody,
+                          ),
+                        }
+                      : undefined),
+                  },
+                }
+              : undefined),
+            ...(api.server.ssr
+              ? {
+                  ssr: {
+                    ...api.server.ssr,
+                    ...(api.server.ssr.enabled
+                      ? {
+                          enabled: removeFormulaWrapperTestData(
+                            api.server.ssr.enabled,
+                          ),
+                        }
+                      : undefined),
+                  },
+                }
+              : undefined),
+          },
+        }
+      : undefined),
+    ...(api.client
+      ? {
+          client: {
+            ...api.client,
+            ...(api.client.debounce
+              ? {
+                  debounce: removeFormulaWrapperTestData(api.client.debounce),
+                }
+              : undefined),
+            ...(api.client.onCompleted
+              ? { onCompleted: removeEventTestData(api.client.onCompleted) }
+              : undefined),
+            ...(api.client.onFailed
+              ? { onFailed: removeEventTestData(api.client.onFailed) }
+              : undefined),
+            ...(api.client.onMessage
+              ? { onMessage: removeEventTestData(api.client.onMessage) }
+              : undefined),
+          },
+        }
+      : undefined),
+    ...(api.redirectRules
+      ? {
+          redirectRules: mapValues(api.redirectRules, (rule) => ({
+            ...rule,
+            formula: removeFormulaTestData(rule.formula),
+            ...(rule.statusCode
+              ? { statusCode: removeFormulaTestData(rule.statusCode) }
+              : undefined),
+          })),
+        }
+      : undefined),
+    ...(api.isError
+      ? { isError: removeFormulaWrapperTestData(api.isError) }
+      : undefined),
+    ...(api.timeout
+      ? { timeout: removeFormulaWrapperTestData(api.timeout) }
+      : undefined),
+  }
+}
+
+const removeCustomPropertiesTestData = (
+  customProperties: Record<CustomPropertyName, CustomProperty>,
+) => mapValues(customProperties, removeFormulaWrapperTestData)
+
+const removeVariantsTestData = (variants: StyleVariant[]): StyleVariant[] =>
+  variants.map((variant) =>
+    variant.customProperties
+      ? {
+          ...variant,
+          customProperties: removeCustomPropertiesTestData(
+            variant.customProperties,
+          ),
+        }
+      : variant,
+  )
+
 const processNodes = (
   nodes: Component['nodes'],
 ): Record<string, NodeModel> | undefined => {
@@ -187,19 +472,51 @@ const processNodes = (
             ...value,
             events: mapObject(value.events ?? {}, ([eventKey, eventValue]) => [
               eventKey,
-              eventValue
-                ? {
-                    ...eventValue,
-                    actions: eventValue.actions?.map(removeActionTestData),
-                  }
-                : null,
+              eventValue ? removeEventTestData(eventValue) : null,
             ]),
+            condition: value.condition
+              ? removeFormulaTestData(value.condition)
+              : undefined,
             repeat: value.repeat
               ? removeFormulaTestData(value.repeat)
               : undefined,
             repeatKey: value.repeatKey
               ? removeFormulaTestData(value.repeatKey)
               : undefined,
+            ...(value.attrs
+              ? {
+                  attrs: mapValues(value.attrs, (attr) =>
+                    isDefined(attr) ? removeFormulaTestData(attr) : attr,
+                  ),
+                }
+              : undefined),
+            ...(value.classes
+              ? {
+                  classes: mapValues(value.classes, (c) => ({
+                    ...c,
+                    ...(c.formula
+                      ? { formula: removeFormulaTestData(c.formula) }
+                      : undefined),
+                  })),
+                }
+              : undefined),
+            ...(value['style-variables']
+              ? {
+                  'style-variables': value['style-variables'].map(
+                    removeFormulaWrapperTestData,
+                  ),
+                }
+              : undefined),
+            ...(value.customProperties
+              ? {
+                  customProperties: removeCustomPropertiesTestData(
+                    value.customProperties,
+                  ),
+                }
+              : undefined),
+            ...(value.variants
+              ? { variants: removeVariantsTestData(value.variants) }
+              : undefined),
           }
           return [
             key,
@@ -227,6 +544,10 @@ const processNodes = (
             removeOptionalPropertiesIfEmpty<TextNodeModel>(
               {
                 ...value,
+                value: removeFormulaTestData(value.value),
+                condition: value.condition
+                  ? removeFormulaTestData(value.condition)
+                  : undefined,
                 repeat: value.repeat
                   ? removeFormulaTestData(value.repeat)
                   : undefined,
@@ -234,7 +555,7 @@ const processNodes = (
                   ? removeFormulaTestData(value.repeatKey)
                   : undefined,
               },
-              ['id', 'slot', 'repeat', 'repeatKey'],
+              ['id', 'slot', 'condition', 'repeat', 'repeatKey'],
             ) as NodeModel,
           ]
         }
@@ -243,19 +564,30 @@ const processNodes = (
             ...value,
             events: mapObject(value.events ?? {}, ([eventKey, eventValue]) => [
               eventKey,
-              eventValue
-                ? {
-                    ...eventValue,
-                    actions: eventValue.actions?.map(removeActionTestData),
-                  }
-                : null,
+              eventValue ? removeEventTestData(eventValue) : null,
             ]),
+            condition: value.condition
+              ? removeFormulaTestData(value.condition)
+              : undefined,
             repeat: value.repeat
               ? removeFormulaTestData(value.repeat)
               : undefined,
             repeatKey: value.repeatKey
               ? removeFormulaTestData(value.repeatKey)
               : undefined,
+            ...(value.attrs
+              ? { attrs: mapValues(value.attrs, removeFormulaTestData) }
+              : undefined),
+            ...(value.customProperties
+              ? {
+                  customProperties: removeCustomPropertiesTestData(
+                    value.customProperties,
+                  ),
+                }
+              : undefined),
+            ...(value.variants
+              ? { variants: removeVariantsTestData(value.variants) }
+              : undefined),
           }
           return [
             key,
@@ -271,6 +603,7 @@ const processNodes = (
               'animations',
               'attrs',
               'children',
+              'customProperties',
               'events',
             ]) as NodeModel,
           ]
@@ -278,12 +611,17 @@ const processNodes = (
         case 'slot': {
           return [
             key,
-            removeOptionalPropertiesIfEmpty(
-              omitKeys(
-                value,
-                // Always remove repeat and repeatKey from slots as they're not supported
-                ['repeat', 'repeatKey'],
-              ),
+            removeOptionalPropertiesIfEmpty<SlotNodeModel>(
+              {
+                ...omitKeys(
+                  value,
+                  // Always remove repeat and repeatKey from slots as they're not supported
+                  ['repeat', 'repeatKey'],
+                ),
+                condition: value.condition
+                  ? removeFormulaTestData(value.condition)
+                  : undefined,
+              },
               ['children', 'condition', 'events', 'name', 'slot'],
             ) as NodeModel,
           ]
@@ -349,6 +687,9 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
       return removeOptionalPropertiesIfEmpty<SwitchActionModel>(
         {
           ...action,
+          ...(isDefined(action.data) && isFormula(action.data)
+            ? { data: removeFormulaTestData(action.data) }
+            : undefined),
           cases: (action.cases ?? []).map((c) => ({
             ...c,
             ...(c.condition
@@ -412,6 +753,9 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
             'deprecated',
             'superceededBy',
           ]),
+          ...(isDefined(action.data) && isFormula(action.data)
+            ? { data: removeFormulaTestData(action.data) }
+            : undefined),
           ...(action.arguments
             ? {
                 arguments: action.arguments.map((a) =>
@@ -457,22 +801,20 @@ const removeActionTestData = (action: ActionModel): ActionModel => {
       return removeOptionalPropertiesIfEmpty<WorkflowActionModel>(
         {
           ...omitKeys(action, ['arguments']),
-          // TODO: Below was breaking the build - investigate. Test by adding an animation etc. and see if it is being set to null by mistake
-          // ...(action.parameters
-          //   ? {
-          //       parameters: mapObject(action.parameters, ([key, value]) => [
-          //         key,
-          //         {
-          //           ...value,
-          //           formula: isFormula(value)
-          //             ? removeFormulaTestData(value)
-          //             : isFormula(value.formula)
-          //               ? removeFormulaTestData(value.formula)
-          //               : value.formula,
-          //         },
-          //       ]),
-          //     }
-          //   : undefined),
+          ...(action.parameters
+            ? {
+                parameters: mapObject(action.parameters, ([key, value]) => [
+                  key,
+                  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+                  value?.formula
+                    ? {
+                        ...value,
+                        formula: removeFormulaTestData(value.formula),
+                      }
+                    : value,
+                ]),
+              }
+            : undefined),
           ...(action.callbacks
             ? {
                 callbacks: mapObject(action.callbacks, ([key, value]) => [
@@ -507,32 +849,46 @@ const removeActionArgumentTestData = (action: CustomActionArgument) => {
   }
 }
 
+const removeFormulaArgumentTestData = (
+  arg: FunctionArgument,
+): FunctionArgument => {
+  if (!isDefined(arg)) {
+    return arg
+  }
+  return {
+    ...omitKeys(arg, ['type', 'testValue']),
+    formula: removeFormulaTestData(arg.formula),
+  }
+}
+
 const removeFormulaTestData = (_formula: Formula): Formula => {
   if (!isFormula(_formula)) {
     return _formula
   }
-  const formula = removeOptionalPropertiesIfEmpty<Formula>(_formula, [
-    'label',
-    '@nordcraft/metadata',
-  ])
+  const formula = omitKeys(_formula, ['label', '@nordcraft/metadata'])
   switch (formula.type) {
     case 'path':
       return formula
     case 'value':
       return formula
     case 'function':
-      return removeOptionalPropertiesIfEmpty(formula, [
-        'arguments',
-        'display_name',
-        'variableArguments',
-      ])
+      return removeOptionalPropertiesIfEmpty(
+        {
+          ...omitKeys(formula, ['display_name', 'variableArguments']),
+          ...(formula.arguments
+            ? {
+                arguments: formula.arguments.map(removeFormulaArgumentTestData),
+              }
+            : undefined),
+        },
+        ['arguments', 'package'],
+      )
     case 'record':
       return {
         ...formula,
-        entries: (formula.entries ?? []).map((entry) => ({
-          ...entry,
-          formula: removeFormulaTestData(entry.formula),
-        })),
+        entries: Array.isArray(formula.entries)
+          ? formula.entries.map(removeFormulaArgumentTestData)
+          : (formula.entries ?? []),
       }
     case 'array':
     case 'or':
@@ -540,20 +896,15 @@ const removeFormulaTestData = (_formula: Formula): Formula => {
     case 'object':
       return {
         ...formula,
-        arguments:
-          formula.arguments?.map((arg) => ({
-            ...arg,
-            formula: removeFormulaTestData(arg.formula),
-          })) ?? [],
+        arguments: formula.arguments?.map(removeFormulaArgumentTestData) ?? [],
       }
     case 'apply':
       return removeOptionalPropertiesIfEmpty<ApplyOperation>(
         {
           ...formula,
-          arguments: (formula.arguments ?? []).map((a) => ({
-            ...omitKeys(a, ['testValue']),
-            formula: removeFormulaTestData(a.formula),
-          })),
+          arguments: (formula.arguments ?? []).map(
+            removeFormulaArgumentTestData,
+          ),
         },
         ['arguments'],
       )
@@ -563,6 +914,7 @@ const removeFormulaTestData = (_formula: Formula): Formula => {
         cases: (formula.cases ?? []).map((c) => ({
           ...c,
           condition: removeFormulaTestData(c.condition),
+          formula: removeFormulaTestData(c.formula),
         })),
         default: removeFormulaTestData(formula.default),
       }
