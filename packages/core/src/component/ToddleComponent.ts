@@ -20,15 +20,19 @@ import type {
 } from './component.types'
 import { isPageComponent } from './isPageComponent'
 
-export type ComponentItemSection = keyof Pick<
+type ComponentItemSection = keyof Pick<
   Component,
   'variables' | 'formulas' | 'workflows' | 'apis'
 >
 
 /**
- * A variable, formula, workflow or API of a component, as [section, key]
+ * A variable, formula, workflow, API or node of a component, as
+ * [section, key]
  */
-export type ComponentItem = [ComponentItemSection, string]
+type ComponentItem = [
+  keyof Pick<Component, ComponentItemSection | 'nodes'>,
+  string,
+]
 
 const isStdLibName = (name: string) => name.startsWith(BUILTIN_PREFIX)
 
@@ -169,6 +173,10 @@ export class ToddleComponent<Handler> {
    * events and context formulas and workflows they use. The given items
    * themselves are left out, and so is anything this component doesn't have.
    *
+   * A node item covers that node only (its condition, repeat, attributes,
+   * classes, custom properties and event actions), not its children, so pass
+   * every node of a copied tree.
+   *
    * Attributes are returned by key, events by name and context formulas and
    * workflows by provider key.
    */
@@ -206,7 +214,7 @@ export class ToddleComponent<Handler> {
         }
       }
     }
-    const add = (item: ComponentItem) => {
+    const add = (item: [ComponentItemSection, string]) => {
       if (seen.has(itemId(item)) || !this.hasItem(item)) {
         return
       }
@@ -879,6 +887,9 @@ export class ToddleComponent<Handler> {
         break
       case 'apis':
         component.apis = { [key]: this.component.apis?.[key] }
+        break
+      case 'nodes':
+        component.nodes = { [key]: this.component.nodes?.[key] }
         break
     }
     return new ToddleComponent<Handler>({
