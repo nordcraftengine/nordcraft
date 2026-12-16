@@ -102,13 +102,13 @@ Useful comparison options:
 ### Test data compression in PRs
 
 The compression benchmark workflow runs on pull requests that change
-`packages/core/**`, `packages/ssr/**`, the shared benchmark code, or the benchmark
-runner. It measures how much smaller the project fixtures in
-`benchmarks/browser/fixtures` become once `removeTestData` strips editor-only test
-data (test values, dummy events, descriptions, service paths, formula metadata, …)
-before projects are shipped for rendering. Since the measurements are deterministic,
-the workflow compares the stripped project sizes of the PR base and head directly
-instead of sampling.
+`packages/ssr/src/rendering/testData.ts`, its runtime helpers in `packages/core`,
+the compression benchmark harness/fixtures, or the workflow itself. It measures
+how much smaller the project fixtures in `benchmarks/browser/fixtures` become
+once `removeTestData` strips editor-only test data (test values, dummy events,
+descriptions, service paths, formula metadata, …) before projects are shipped
+for rendering. Since the measurements are deterministic, the workflow compares
+the stripped project sizes of the PR base and head directly instead of sampling.
 
 - Workflow: `.github/workflows/compression_benchmark.yml`
 - Fixtures included:

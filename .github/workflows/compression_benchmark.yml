@@ -4,11 +4,20 @@ on:
   pull_request:
     paths:
       - '.github/workflows/compression_benchmark.yml'
-      - 'benchmarks/**'
+      - 'benchmarks/cli.ts'
+      - 'benchmarks/compression.ts'
+      - 'benchmarks/compressionCases.ts'
+      - 'benchmarks/stats.ts'
+      - 'benchmarks/worktree.ts'
+      - 'benchmarks/browser/fixtures/benchmark-project.json'
+      - 'benchmarks/browser/fixtures/nordcraft.com.json'
       - 'bin/compressionBenchmark.ts'
       - 'bin/runCompressionBenchmark.ts'
-      - 'packages/core/**'
-      - 'packages/ssr/**'
+      - 'packages/ssr/src/rendering/testData.ts'
+      - 'packages/core/src/api/api.ts'
+      - 'packages/core/src/formula/formula.ts'
+      - 'packages/core/src/utils/collections.ts'
+      - 'packages/core/src/utils/util.ts'
 
 concurrency:
   group: '${{ github.workflow }} @ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}'
