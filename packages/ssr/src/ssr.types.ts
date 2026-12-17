@@ -67,7 +67,7 @@ export interface ProjectFiles<FormulaHandler = string> {
   instructions?: Partial<Record<string, Nullable<ProjectInstruction>>>
 }
 
-export type InstructionAgentMode = 'build' | 'plan' | 'ask'
+export type InstructionAgentMode = 'build' | 'plan' | 'ask' | 'review'
 
 export interface ProjectInstruction {
   /** One or two sentences on what the file covers. The agent sees it. */
