@@ -125,31 +125,25 @@ export const nordcraftPage = async ({
     }
   }
 
-  const headItems = getHeadItems({
-    url,
-    cacheBuster,
-    // This refers to the endpoint we created in fontRouter for our proxied stylesheet
-    cssBasePath: '/.toddle/fonts/stylesheet/css2',
-    // Just to be explicit about where to grab the reset stylesheet from
-    resetStylesheetPath: '/_static/reset.css',
-    // This refers to the generated stylesheet for each page
-    pageStylesheetPath: options.pageStylesheetUrl(page.name),
-    page,
-    files: files,
-    project,
-    context: formulaContext,
-    data,
-    themes,
-    customProperties,
-  })
-  if (noIndex) {
-    headItems.set(
-      'meta:robots',
-      '<meta name="robots" content="noindex, nofollow" />',
-    )
-  }
   let head = renderHeadItems({
-    headItems,
+    headItems: getHeadItems({
+      url,
+      cacheBuster,
+      // This refers to the endpoint we created in fontRouter for our proxied stylesheet
+      cssBasePath: '/.toddle/fonts/stylesheet/css2',
+      // Just to be explicit about where to grab the reset stylesheet from
+      resetStylesheetPath: '/_static/reset.css',
+      // This refers to the generated stylesheet for each page
+      pageStylesheetPath: options.pageStylesheetUrl(page.name),
+      page,
+      files: files,
+      project,
+      context: formulaContext,
+      data,
+      themes,
+      customProperties,
+      noIndex,
+    }),
   })
   const charset = getCharset({
     pageInfo: page.route?.info,
