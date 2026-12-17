@@ -3,10 +3,12 @@ import type { Component } from '../component/component.types'
 import { getClassName } from './className'
 import {
   createStylesheet,
+  formatMediaQuery,
   getNodeStyles,
   kebabCase,
   styleToCss,
 } from './style.css'
+import { getThemeCss } from './theme'
 import { theme as defaultTheme } from './theme.const'
 
 describe('styleToCss()', () => {
@@ -925,5 +927,119 @@ describe('createStylesheet()', () => {
     .${classHash1} {
       color:blue;
     }`)
+  })
+
+  test('it omits empty media query wrappers and falls back to breakpoint when mediaQuery only has nullish entries', () => {
+    const nullishMediaQueryNode = {
+      type: 'element' as const,
+      tag: 'div',
+      style: {},
+      variants: [
+        {
+          hover: true,
+          style: { color: 'blue' },
+          mediaQuery: { 'min-width': null },
+        },
+        {
+          style: { color: 'green' },
+          mediaQuery: { 'max-width': undefined },
+          breakpoint: 'small' as const,
+        },
+      ],
+      children: [],
+      attrs: {},
+      events: {},
+    }
+
+    expect(getNodeStyles(nullishMediaQueryNode, 'test-hash')).toBe(`
+
+    .test-hash:hover {
+      color:blue;
+    }
+
+    @media (min-width: 576px) {
+
+    .test-hash {
+      color:green;
+    }
+    }`)
+  })
+
+  test('it keeps valid CSS when deduplicating a nullish mediaQuery node with a plain variant node', () => {
+    const nullishMediaQueryNode = {
+      type: 'element' as const,
+      tag: 'div',
+      style: {},
+      variants: [
+        {
+          hover: true,
+          style: { color: 'blue' },
+          mediaQuery: { 'min-width': null },
+        },
+      ],
+      children: [],
+      attrs: {},
+      events: {},
+    }
+    const plainVariantNode = {
+      type: 'element' as const,
+      tag: 'div',
+      style: {},
+      variants: [
+        {
+          hover: true,
+          style: { color: 'blue' },
+        },
+      ],
+      children: [],
+      attrs: {},
+      events: {},
+    }
+    const component: Component = {
+      name: 'NullishMediaQueryComponent',
+      nodes: {
+        '0': nullishMediaQueryNode,
+        '1': plainVariantNode,
+      },
+    }
+
+    const classHash = getClassName([
+      plainVariantNode.style,
+      plainVariantNode.variants,
+    ])
+    const themeOptions = { includeResetStyle: false, createFontFaces: false }
+    const stylesheet = createStylesheet(component, [], {}, themeOptions)
+
+    expect(stylesheet).toBe(
+      `${getThemeCss({}, themeOptions)}
+
+    .${classHash}:hover {
+      color:blue;
+    }`,
+    )
+  })
+})
+
+describe('formatMediaQuery()', () => {
+  test('it formats defined media query entries and skips nullish ones', () => {
+    expect([
+      formatMediaQuery(undefined),
+      formatMediaQuery(null),
+      formatMediaQuery({}),
+      formatMediaQuery({ 'min-width': null, 'max-width': undefined }),
+      formatMediaQuery({ 'max-width': '768px' }),
+      formatMediaQuery({
+        'prefers-reduced-motion': 'reduce',
+        'min-width': null,
+        'max-width': '768px',
+      }),
+    ]).toEqual([
+      '',
+      '',
+      '',
+      '',
+      'max-width: 768px',
+      'prefers-reduced-motion: reduce) and (max-width: 768px',
+    ])
   })
 })

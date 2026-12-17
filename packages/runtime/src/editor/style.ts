@@ -6,6 +6,7 @@ import type {
   Nullable,
 } from '@nordcraft/core'
 import {
+  formatMediaQuery,
   getClassName,
   isDefined,
   kebabCase,
@@ -94,12 +95,10 @@ ${
           const renderedVariant = renderVariant(selector, variant.style, {
             startingStyle: variant.startingStyle ?? false,
           })
-          return variant.mediaQuery
+          const mediaQuery = formatMediaQuery(variant.mediaQuery)
+          return mediaQuery
             ? `
-                @media (${Object.entries(variant.mediaQuery)
-                  .filter(([_, value]) => isDefined(value))
-                  .map(([key, value]) => `${key}: ${value}`)
-                  .join(') and (')}) {
+                @media (${mediaQuery}) {
                 ${renderedVariant}
                 }
                 `

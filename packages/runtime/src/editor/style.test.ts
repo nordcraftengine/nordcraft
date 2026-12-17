@@ -1,4 +1,4 @@
-import type { Component } from '@nordcraft/core'
+import { getClassName, type Component } from '@nordcraft/core'
 import { describe, expect, test } from 'bun:test'
 import '../happydom'
 import {
@@ -251,6 +251,68 @@ describe('insertStyles() - prefers-reduced-motion', () => {
     expect(styleText).toContain(
       'height:calc(100vh * var(--nc-viewport-height-px, var(--nc-scroll-height-px, 740)) / var(--nc-scroll-height-px, 740));',
     )
+  })
+
+  test('it omits empty @media wrappers and falls back to breakpoint when mediaQuery only has nullish values', () => {
+    const component: Component = {
+      name: 'TestComponent',
+      nodes: {
+        '0': {
+          type: 'element',
+          tag: 'div',
+          style: {},
+          variants: [
+            {
+              hover: true,
+              style: { color: 'blue' },
+              mediaQuery: { 'min-width': null },
+            },
+            {
+              style: { color: 'green' },
+              mediaQuery: { 'max-width': undefined },
+              breakpoint: 'small',
+            },
+          ],
+          children: [],
+          attrs: {},
+          events: {},
+        },
+      },
+    }
+
+    const parent = document.createElement('div')
+    insertStyles(parent, component, [])
+
+    const node = component.nodes?.['0']
+    const classHash =
+      node?.type === 'element' ? getClassName([node.style, node.variants]) : ''
+    const styleText = parent.querySelector('[data-hash]')?.textContent ?? ''
+    expect(styleText).toBe(`
+    
+  .${classHash} {
+    
+}
+
+
+
+
+  .${classHash}:hover {
+    color:blue;
+}
+
+
+
+                @media (min-width: 576px) {
+                
+  .${classHash} {
+    color:green;
+}
+
+
+                }
+                
+
+`)
   })
 })
 

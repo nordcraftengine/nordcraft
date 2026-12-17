@@ -25,13 +25,13 @@ const ENTRY_SEPARATOR = 30
 const KEY_VALUE_SEPARATOR = 31
 const STARTING_STYLE_FLAG = 1
 
-const MEDIA_QUERY_KEYS: ReadonlyArray<keyof MediaQuery> = [
-  'min-width',
-  'max-width',
-  'min-height',
-  'max-height',
-  'prefers-reduced-motion',
-]
+const MEDIA_QUERY_KEYS = Object.keys({
+  'min-width': true,
+  'max-width': true,
+  'min-height': true,
+  'max-height': true,
+  'prefers-reduced-motion': true,
+} satisfies Record<keyof MediaQuery, true>) as ReadonlyArray<keyof MediaQuery>
 
 const hashEntry = (h: number, key: string, value: string) =>
   phashCode(
@@ -122,17 +122,17 @@ export const getClassName = (
       }
     }
   }
-  const cached = CLASSNAME_LOOKUP.get(h)
+  const hashKey = Math.abs(h)
+  const cached = CLASSNAME_LOOKUP.get(hashKey)
   if (cached !== undefined) {
     return cached
   }
-  const className = generateAlphabeticName(h)
-  CLASSNAME_LOOKUP.set(h, className)
+  const className = generateAlphabeticName(hashKey)
+  CLASSNAME_LOOKUP.set(hashKey, className)
   return className
 }
 
-// Path classnames are reused heavily (one per node render), so we want to cache them
-// Kept separate from CLASSNAME_LOOKUP to avoid key collisions between paths and stringified style objects.
+// Path classnames are reused heavily (one per node render), so we cache them by path string.
 const PATH_CLASSNAME_LOOKUP = new Map<string, string>()
 
 export const getPathClassName = (path: string) => {

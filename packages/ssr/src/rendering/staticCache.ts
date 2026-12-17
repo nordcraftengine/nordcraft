@@ -42,8 +42,8 @@ export const getIncludedComponentNames = (
 const STATIC_CLASS_NAMES = new WeakMap<object, string>()
 
 /**
- * Static styles (including static style-variables) never across node instances,
- * but computing the class name re-stringifies the merged style for every node render.
+ * Static styles (including static style-variables) never change across node instances,
+ * so caching avoids re-hashing the merged style and variants on every node render.
  */
 export const getStaticClassName = (
   node: ElementNodeModel | ComponentNodeModel,

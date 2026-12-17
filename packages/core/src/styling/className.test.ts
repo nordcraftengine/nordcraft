@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import type { Component, ElementNodeModel } from '../component/component.types'
+import type { ElementNodeModel } from '../component/component.types'
 import {
   getClassName,
   getPathClassName,
   getStaticStyleAndVariants,
   toValidClassName,
 } from './className'
-import { createStylesheet } from './style.css'
-import { theme as defaultTheme } from './theme.const'
+import { getNodeStyles } from './style.css'
 import { variantSelector, type StyleVariant } from './variantSelector'
 
 describe('toValidClassName()', () => {
@@ -164,13 +163,30 @@ describe('getClassName()', () => {
       hover: true,
       style: { color: 'blue' },
     }
+    const legacyClassVariant: StyleVariant = {
+      class: 'active',
+      style: { color: 'green' },
+    }
+    const modernClassVariant: StyleVariant = {
+      className: 'active',
+      style: { color: 'green' },
+    }
+    const otherLegacyClassVariant: StyleVariant = {
+      class: 'inactive',
+      style: { color: 'green' },
+    }
 
     expect([
       getClassName([undefined, [legacyVariant]]),
       getClassName([undefined, [variantWithEmptyMediaQuery]]),
+      getClassName([undefined, [legacyClassVariant]]),
+      getClassName([undefined, [legacyClassVariant]]) !==
+        getClassName([undefined, [otherLegacyClassVariant]]),
     ]).toEqual([
       getClassName([undefined, [modernVariant]]),
       getClassName([undefined, [variantWithoutMediaQuery]]),
+      getClassName([undefined, [modernClassVariant]]),
+      true,
     ])
   })
 
@@ -285,23 +301,25 @@ describe('getClassName()', () => {
       ],
     }
 
-    const rawComponent: Component = {
-      name: 'test',
-      nodes: { root: rawNode },
-    }
-    const stylesheet = createStylesheet(
-      rawComponent,
-      [rawComponent],
-      { defaultTheme },
-      { includeResetStyle: false, createFontFaces: false },
-    )
+    const rawHash = getClassName(getStaticStyleAndVariants(rawNode))
     const strippedHash = getClassName(getStaticStyleAndVariants(strippedNode))
 
-    expect([
-      strippedHash === getClassName(getStaticStyleAndVariants(rawNode)),
-      stylesheet.includes(`.${strippedHash} {`),
-      stylesheet.includes(`.${strippedHash}:hover {`),
-    ]).toEqual([true, true, true])
+    expect({
+      rawHash,
+      css: getNodeStyles(rawNode, rawHash),
+    }).toEqual({
+      rawHash: strippedHash,
+      css: `
+
+    .${strippedHash} {
+      padding:24px;
+    }
+
+    .${strippedHash}:hover {
+      --static:12px;
+      background:var(--bg);
+    }`,
+    })
   })
 })
 
@@ -353,11 +371,23 @@ describe('variantSelector()', () => {
         'last-child': true,
         style: {},
       }),
+      variantSelector({
+        class: 'legacy',
+        hover: true,
+        style: {},
+      }),
+      variantSelector({
+        className: 'modern',
+        class: 'legacy',
+        style: {},
+      }),
     ]).toEqual([
       '',
       ':hover',
       '.active:nth-child(even):first-child:focus-within:last-child:active:is(:-webkit-autofill, :autofill):checked:disabled:empty:focus:hover:invalid:link:visited:first-of-type:focus-visible:last-of-type:popover-open::after',
       ':nth-child(even):first-child:focus-within:last-child',
+      '.legacy:hover',
+      '.modern',
     ])
   })
 })

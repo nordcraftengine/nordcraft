@@ -62,8 +62,9 @@ export interface StyleVariant {
 
 export const variantSelector = (variant: StyleVariant) => {
   let selector = ''
-  if (variant.className ?? variant['class']) {
-    selector += `.${variant.className}`
+  const className = variant.className ?? variant['class']
+  if (className) {
+    selector += `.${className}`
   }
   if (
     variant.evenChild ??
