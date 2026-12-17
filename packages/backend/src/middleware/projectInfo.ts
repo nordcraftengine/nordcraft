@@ -14,6 +14,9 @@ export const loadProjectInfo = createMiddleware<HonoEnv<HonoProject>>(
     }
     ctx.set('project', project.project)
     ctx.set('config', project.config)
+    if (typeof project.bodyEndHtml === 'string') {
+      ctx.set('bodyEndHtml', project.bodyEndHtml)
+    }
     return next()
   },
 )

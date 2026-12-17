@@ -267,4 +267,55 @@ describe('nordcraftPage', () => {
       hasRuntimeScript: true,
     })
   })
+
+  it('injects bodyEndHtml at the bottom of body after runtime scripts when provided', async () => {
+    const brandingHtml =
+      '<div class="nordcraft:root"><a href="https://nordcraft.com">Built in Nordcraft</a></div>'
+    const app = new Hono()
+    app.use('*', timing())
+    app.get('/default', (c) => {
+      return nordcraftPage({
+        hono: c as any,
+        project: mockProject,
+        files: mockFiles,
+        page: mockPage,
+        status: 200,
+        options: mockOptions,
+      })
+    })
+    app.get('/branded', (c) => {
+      return nordcraftPage({
+        hono: c as any,
+        project: mockProject,
+        files: mockFiles,
+        page: mockPage,
+        status: 200,
+        options: mockOptions,
+        bodyEndHtml: brandingHtml,
+      })
+    })
+    const client: any = testClient(app)
+
+    const defaultHtml = await (await client.default.$get()).text()
+    const brandedHtml = await (await client.branded.$get()).text()
+    const defaultBody = defaultHtml.match(/<body>([\s\S]*?)<\/body>/)?.[1] ?? ''
+    const brandedBody = brandedHtml.match(/<body>([\s\S]*?)<\/body>/)?.[1] ?? ''
+    const runtimeScript =
+      '<script type="module" src="/_static/page.main.esm.js"></script>'
+    const runtimeIndex = brandedBody.indexOf(runtimeScript)
+    const brandingIndex = brandedBody.indexOf(brandingHtml)
+
+    expect({
+      defaultEndsWithRuntimeScript: defaultBody.trim().endsWith(runtimeScript),
+      defaultContainsBranding: defaultBody.includes(brandingHtml),
+      brandedEndsWithBrandingHtml: brandedBody.trim().endsWith(brandingHtml),
+      brandingAfterRuntimeScript:
+        runtimeIndex !== -1 && brandingIndex > runtimeIndex,
+    }).toEqual({
+      defaultEndsWithRuntimeScript: true,
+      defaultContainsBranding: false,
+      brandedEndsWithBrandingHtml: true,
+      brandingAfterRuntimeScript: true,
+    })
+  })
 })

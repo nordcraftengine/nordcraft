@@ -25,5 +25,6 @@ export const notFoundLoader: (
       status: 404,
       options,
       cacheBuster,
+      bodyEndHtml: ctx.var.bodyEndHtml,
     })
   }

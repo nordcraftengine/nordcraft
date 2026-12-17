@@ -30,6 +30,7 @@ export const pageHandler: (
         status: pageMatch.name === '404' ? 404 : 200,
         options,
         cacheBuster,
+        bodyEndHtml: ctx.var.bodyEndHtml,
       })
     }
     return next()
