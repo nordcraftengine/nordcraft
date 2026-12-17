@@ -1,4 +1,5 @@
 import { applyFormula, isDefined, validateUrl } from '@nordcraft/core'
+import { toCloudflareImageDeliveryUrl } from '@nordcraft/ssr'
 import type { Context } from 'hono'
 import type { HonoEnv, HonoProject } from '../../hono'
 
@@ -16,7 +17,11 @@ export const favicon = async (c: Context<HonoEnv<HonoProject>>) => {
     })
     if (validIconUrl) {
       // return a response with the icon
-      const { body, ok, headers: iconHeaders } = await fetch(validIconUrl)
+      const {
+        body,
+        ok,
+        headers: iconHeaders,
+      } = await fetch(toCloudflareImageDeliveryUrl(validIconUrl))
       if (ok && body) {
         c.header('Cache-Control', 'public, max-age=3600')
         const contentType = iconHeaders.get('content-type')
