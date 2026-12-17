@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-import type { ComponentData, ToddleEnv } from '@nordcraft/core'
+import type { Component, ComponentData, ToddleEnv } from '@nordcraft/core'
 import { describe, expect, test } from 'bun:test'
 import '../happydom'
 import { signal } from '../signal/signal'
@@ -2201,6 +2201,75 @@ describe('createNode()', () => {
     expect(reportedPaths).toContain('nodes/root/attrs/title')
     expect(reportedPaths).not.toContain('nodes/root/nodes/root/condition')
     expect(reportedPaths).not.toContain('nodes/root/nodes/root/attrs/title')
+  })
+
+  test('reports class formulas under their node and class name', () => {
+    const reported: Record<string, unknown> = {}
+    const component: Component = {
+      name: 'PreviewComponent',
+      nodes: {
+        root: {
+          type: 'element',
+          tag: 'div',
+          classes: {
+            active: {
+              formula: {
+                type: 'and',
+                arguments: [
+                  { formula: { type: 'path', path: ['Variables', 'show'] } },
+                  { formula: { type: 'path', path: ['Variables', 'ready'] } },
+                ],
+              },
+            },
+            hidden: {
+              formula: { type: 'path', path: ['Variables', 'hidden'] },
+            },
+          },
+          children: [],
+          events: {},
+        },
+      },
+    }
+
+    renderComponent({
+      component,
+      components: [component],
+      root: document,
+      isRootComponent: true,
+      dataSignal: signal<ComponentData>({
+        Attributes: {},
+        Variables: { show: true, ready: true, hidden: false },
+      }),
+      abortSignal: new AbortController().signal,
+      children: {},
+      formulaCache: {},
+      providers: {},
+      stores: { theme: signal<string | null>('light') },
+      apis: {},
+      package: undefined,
+      toddle: window.toddle,
+      env: {
+        runtime: 'preview',
+        isServer: false,
+        branchName: 'main',
+        request: undefined,
+        logErrors: false,
+      },
+      path: '0',
+      onEvent: () => {},
+      parentElement: document.createElement('div'),
+      instance: {},
+      reportFormulaEvaluation: (path, value) => {
+        reported[path.join('/')] = value
+      },
+    })
+
+    expect(reported).toEqual({
+      'nodes/root/classes/active/formula/arguments/0/formula': true,
+      'nodes/root/classes/active/formula/arguments/1/formula': true,
+      'nodes/root/classes/active/formula': true,
+      'nodes/root/classes/hidden/formula': false,
+    })
   })
 
   test('updating repeat list data does not re-insert unchanged DOM nodes', () => {
