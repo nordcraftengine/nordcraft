@@ -16,6 +16,29 @@ import {
 } from './hash'
 import { variantSelector, type StyleVariant } from './variantSelector'
 
+// ASCII control-character delimiters prevent boundary collisions between adjacent fields
+const STYLE_TAG = 26
+const FIELD_SEPARATOR = 27
+const VARIANT_SEPARATOR = 28
+const VARIANTS_TAG = 29
+const ENTRY_SEPARATOR = 30
+const KEY_VALUE_SEPARATOR = 31
+const STARTING_STYLE_FLAG = 1
+
+const MEDIA_QUERY_KEYS: ReadonlyArray<keyof MediaQuery> = [
+  'min-width',
+  'max-width',
+  'min-height',
+  'max-height',
+  'prefers-reduced-motion',
+]
+
+const hashEntry = (h: number, key: string, value: string) =>
+  phashCode(
+    phash(phashCode(phash(h, key), KEY_VALUE_SEPARATOR), value),
+    ENTRY_SEPARATOR,
+  )
+
 const hashStyle = (style: Nullable<NodeStyleModel>) => {
   if (!style) {
     return null
@@ -24,12 +47,9 @@ const hashStyle = (style: Nullable<NodeStyleModel>) => {
   let hasEntries = false
   for (const key in style) {
     const value = style[key]
-    if (typeof value === 'string') {
+    if (typeof value === 'string' || typeof value === 'number') {
       hasEntries = true
-      h = phashCode(phash(phashCode(phash(h, key), 31), value), 30)
-    } else if (typeof value === 'number') {
-      hasEntries = true
-      h = phashCode(phash(phashCode(phash(h, key), 31), String(value)), 30)
+      h = hashEntry(h, key, typeof value === 'string' ? value : String(value))
     }
   }
   return hasEntries ? h : null
@@ -39,26 +59,11 @@ const hashMediaQuery = (h: number, mediaQuery: Nullable<MediaQuery>) => {
   if (!mediaQuery) {
     return h
   }
-  if (mediaQuery['min-width'] != null) {
-    h = phashCode(phash(phash(h, 'min-width:'), mediaQuery['min-width']), 30)
-  }
-  if (mediaQuery['max-width'] != null) {
-    h = phashCode(phash(phash(h, 'max-width:'), mediaQuery['max-width']), 30)
-  }
-  if (mediaQuery['min-height'] != null) {
-    h = phashCode(phash(phash(h, 'min-height:'), mediaQuery['min-height']), 30)
-  }
-  if (mediaQuery['max-height'] != null) {
-    h = phashCode(phash(phash(h, 'max-height:'), mediaQuery['max-height']), 30)
-  }
-  if (mediaQuery['prefers-reduced-motion'] != null) {
-    h = phashCode(
-      phash(
-        phash(h, 'prefers-reduced-motion:'),
-        mediaQuery['prefers-reduced-motion'],
-      ),
-      30,
-    )
+  for (const key of MEDIA_QUERY_KEYS) {
+    const value = mediaQuery[key]
+    if (value != null) {
+      h = hashEntry(h, key, value)
+    }
   }
   return h
 }
@@ -78,7 +83,7 @@ export const getClassName = (
     }
     if (Array.isArray(item)) {
       let hasVariants = false
-      let vh = phashCode(h, 29)
+      let vh = phashCode(h, VARIANTS_TAG)
       for (let j = 0; j < item.length; j++) {
         const variant = item[j]
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
@@ -90,20 +95,20 @@ export const getClassName = (
           continue
         }
         hasVariants = true
-        vh = phashCode(vh, 28)
+        vh = phashCode(vh, VARIANT_SEPARATOR)
         const selector = variantSelector(variant)
         if (selector) {
           vh = phash(vh, selector)
         }
-        vh = phashCode(vh, 27)
+        vh = phashCode(vh, FIELD_SEPARATOR)
         vh = hashMediaQuery(vh, variant.mediaQuery)
-        vh = phashCode(vh, 27)
+        vh = phashCode(vh, FIELD_SEPARATOR)
         if (variant.breakpoint != null) {
           vh = phash(vh, variant.breakpoint)
         }
-        vh = phashCode(vh, 27)
+        vh = phashCode(vh, FIELD_SEPARATOR)
         if (variant.startingStyle) {
-          vh = phashCode(vh, 49)
+          vh = phashCode(vh, STARTING_STYLE_FLAG)
         }
         vh = phashCode(vh, styleHash)
       }
@@ -113,7 +118,7 @@ export const getClassName = (
     } else if (typeof item === 'object') {
       const styleHash = hashStyle(item)
       if (styleHash !== null) {
-        h = phashCode(phashCode(h, 26), styleHash)
+        h = phashCode(phashCode(h, STYLE_TAG), styleHash)
       }
     }
   }
