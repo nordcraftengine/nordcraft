@@ -272,8 +272,13 @@ export function createElement({
             elem.classList.add(className)
           }
         } else {
+          const classPath =
+            IS_PREVIEW && ctx.reportFormulaEvaluation
+              ? ['nodes', id, 'classes', className, 'formula']
+              : undefined
           dataSignal.subscribeMap(
-            (data) => toBoolean(applyFormula(formula, formulaCtx, data)),
+            (data) =>
+              toBoolean(applyFormula(formula, formulaCtx, data, classPath)),
             (classEnabled) =>
               classEnabled
                 ? elem.classList.add(className)
