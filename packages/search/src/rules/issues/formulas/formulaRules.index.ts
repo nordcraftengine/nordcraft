@@ -5,6 +5,7 @@ import { namedComponentFormulaRule } from './namedComponentFormulaRule'
 import { noApplyFormulaTestValueRule } from './noApplyFormulaTestValueRule'
 import { noReferenceComponentFormulaRule } from './noReferenceComponentFormulaRule'
 import { noReferenceProjectFormulaRule } from './noReferenceProjectFormulaRule'
+import { unknownBuiltinFormulaRule } from './unknownBuiltinFormulaRule'
 import { workflowParameterOutsideWorkflowRule } from './workflowParameterOutsideWorkflowRule'
 
 export default [
@@ -15,6 +16,7 @@ export default [
   noApplyFormulaTestValueRule,
   noReferenceComponentFormulaRule,
   noReferenceProjectFormulaRule,
+  unknownBuiltinFormulaRule,
   workflowParameterOutsideWorkflowRule,
   // unknownComponentFormulaInputRule,
   // unknownProjectFormulaInputRule

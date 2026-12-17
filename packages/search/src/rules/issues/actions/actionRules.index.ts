@@ -5,6 +5,7 @@ import { noActionReferenceMetadataRule } from './noActionReferenceMetadataRule'
 import { noReferenceProjectActionRule } from './noReferenceProjectActionRule'
 import { unknownActionArgumentRule } from './unknownActionArgumentRule'
 import { unknownActionEventRule } from './unknownActionEventRule'
+import { unknownBuiltinActionRule } from './unknownBuiltinActionRule'
 import { unknownProjectActionRule } from './unknownProjectActionRule'
 
 export default [
@@ -23,5 +24,6 @@ export default [
   noReferenceProjectActionRule,
   unknownActionArgumentRule,
   unknownActionEventRule,
+  unknownBuiltinActionRule,
   unknownProjectActionRule,
 ]

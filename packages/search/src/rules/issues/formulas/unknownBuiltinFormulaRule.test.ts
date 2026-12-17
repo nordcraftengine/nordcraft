@@ -3,10 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import { searchProject } from '../../../searchProject'
 import type { IssueResult } from '../../../types'
 import { ISSUE_RULES } from '../issueRules.index'
-import { unknownBuiltinRule } from './unknownBuiltinRule'
+import { unknownBuiltinFormulaRule } from './unknownBuiltinFormulaRule'
 
-describe('unknownBuiltinRule', () => {
-  test('reports unknown @toddle/* formulas and actions including cross-kind misuse', () => {
+describe('unknownBuiltinFormulaRule', () => {
+  test('reports unknown @toddle/* formulas and built-in actions used as formulas', () => {
     const problems = Array.from(
       searchProject({
         files: {
@@ -34,32 +34,54 @@ describe('unknownBuiltinRule', () => {
                   style: {},
                 },
               },
-              formulas: {},
+              formulas: {
+                nested: {
+                  name: 'nested',
+                  arguments: [],
+                  formula: functionFormula('@toddle/map', {
+                    arguments: [
+                      {
+                        name: 'Array',
+                        formula: functionFormula('@toddle/notReal'),
+                      },
+                    ],
+                  }),
+                },
+              },
               apis: {},
               attributes: {},
               variables: {},
-              onLoad: {
-                trigger: 'onLoad',
-                actions: [
-                  {
-                    name: '@toddle/doesNotExistAction',
-                    arguments: [],
-                  },
-                  {
-                    type: 'Custom',
-                    name: '@toddle/map',
-                    arguments: [],
-                  },
-                ],
-              },
             },
           },
         },
-        rules: [unknownBuiltinRule],
+        rules: [unknownBuiltinFormulaRule],
       }),
     )
 
     expect(problems).toEqual([
+      {
+        path: [
+          'components',
+          'test',
+          'formulas',
+          'nested',
+          'formula',
+          'arguments',
+          0,
+          'formula',
+        ],
+        code: 'unknown builtin formula',
+        category: 'Unknown Reference',
+        level: 'error',
+        info: {
+          title: 'Unknown built-in formula',
+          description:
+            '**@toddle/notReal** does not exist as a built-in formula. Using an unknown formula will always return *Null*.',
+        },
+        details: {
+          name: '@toddle/notReal',
+        },
+      },
       {
         path: [
           'components',
@@ -69,7 +91,7 @@ describe('unknownBuiltinRule', () => {
           'attrs',
           'unknownFormula',
         ],
-        code: 'unknown builtin',
+        code: 'unknown builtin formula',
         category: 'Unknown Reference',
         level: 'error',
         info: {
@@ -79,7 +101,6 @@ describe('unknownBuiltinRule', () => {
         },
         details: {
           name: '@toddle/doesNotExist',
-          kind: 'formula',
         },
       },
       {
@@ -91,7 +112,7 @@ describe('unknownBuiltinRule', () => {
           'attrs',
           'actionAsFormula',
         ],
-        code: 'unknown builtin',
+        code: 'unknown builtin formula',
         category: 'Unknown Reference',
         level: 'error',
         info: {
@@ -101,42 +122,11 @@ describe('unknownBuiltinRule', () => {
         },
         details: {
           name: '@toddle/preventDefault',
-          kind: 'formula',
-        },
-      },
-      {
-        path: ['components', 'test', 'onLoad', 'actions', '0'],
-        code: 'unknown builtin',
-        category: 'Unknown Reference',
-        level: 'error',
-        info: {
-          title: 'Unknown built-in action',
-          description:
-            '**@toddle/doesNotExistAction** does not exist as a built-in action. Using an unknown action will have no effect.',
-        },
-        details: {
-          name: '@toddle/doesNotExistAction',
-          kind: 'action',
-        },
-      },
-      {
-        path: ['components', 'test', 'onLoad', 'actions', '1'],
-        code: 'unknown builtin',
-        category: 'Unknown Reference',
-        level: 'error',
-        info: {
-          title: 'Unknown built-in action',
-          description:
-            '**@toddle/map** is a built-in formula, not an action. Using an unknown action will have no effect.',
-        },
-        details: {
-          name: '@toddle/map',
-          kind: 'action',
         },
       },
       {
         path: ['formulas', 'myFormula', 'formula'],
-        code: 'unknown builtin',
+        code: 'unknown builtin formula',
         category: 'Unknown Reference',
         level: 'error',
         info: {
@@ -146,13 +136,12 @@ describe('unknownBuiltinRule', () => {
         },
         details: {
           name: '@toddle/lowerCase',
-          kind: 'formula',
         },
       },
     ] satisfies IssueResult[])
   })
 
-  test('does not report valid @toddle/* formulas/actions or non-@toddle/* references', () => {
+  test('does not report valid @toddle/* formulas or non-@toddle/* formula references', () => {
     const problems = Array.from(
       searchProject({
         files: {
@@ -187,33 +176,10 @@ describe('unknownBuiltinRule', () => {
               apis: {},
               attributes: {},
               variables: {},
-              onLoad: {
-                trigger: 'onLoad',
-                actions: [
-                  {
-                    name: '@toddle/sleep',
-                    arguments: [],
-                  },
-                  {
-                    type: 'Custom',
-                    name: '@toddle/clearLocalStorage',
-                    arguments: [],
-                  },
-                  {
-                    name: 'missing-project-action',
-                    arguments: [],
-                  },
-                  {
-                    type: 'SetVariable',
-                    variable: 'count',
-                    data: valueFormula(1),
-                  },
-                ],
-              },
             },
           },
         },
-        rules: [unknownBuiltinRule],
+        rules: [unknownBuiltinFormulaRule],
       }),
     )
 
@@ -221,6 +187,6 @@ describe('unknownBuiltinRule', () => {
   })
 
   test('is registered in ISSUE_RULES', () => {
-    expect(ISSUE_RULES.includes(unknownBuiltinRule)).toBe(true)
+    expect(ISSUE_RULES.includes(unknownBuiltinFormulaRule)).toBe(true)
   })
 })
