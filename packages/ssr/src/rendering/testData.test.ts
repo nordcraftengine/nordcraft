@@ -1067,6 +1067,7 @@ describe('removeTestData', () => {
         emptyVariantsEl: {
           type: 'element',
           tag: 'span',
+          variants: [],
         },
         txt: {
           type: 'text',
@@ -1564,50 +1565,55 @@ describe('removeTestData', () => {
     } satisfies Component)
   })
 
-  test('it preserves CSS class hash parity with createStylesheet when style variants have custom property formulas', () => {
-    const component: Component = {
-      name: 'test',
-      nodes: {
-        root: {
-          type: 'element',
-          tag: 'button',
-          style: { padding: '24px' },
-          variants: [
-            {
-              hover: true,
-              style: { background: 'var(--bg)' },
-              customProperties: {
-                '--bg': {
-                  formula: {
-                    type: 'function',
-                    name: '@toddle/concatenate',
-                    display_name: 'Concatenate',
-                    variableArguments: true,
-                    arguments: [
-                      {
-                        name: 'First',
-                        formula: { type: 'value', value: 'red' },
-                      },
-                    ],
+  test('it preserves CSS class hash parity with createStylesheet for variant formulas and legacy style.variants', () => {
+    const component = JSON.parse(
+      JSON.stringify({
+        name: 'test',
+        nodes: {
+          root: {
+            type: 'element',
+            tag: 'button',
+            style: { padding: '24px' },
+            variants: [
+              {
+                hover: true,
+                style: { background: 'var(--bg)' },
+                customProperties: {
+                  '--bg': {
+                    formula: {
+                      type: 'function',
+                      name: '@toddle/concatenate',
+                      display_name: 'Concatenate',
+                      variableArguments: true,
+                      arguments: [
+                        {
+                          name: 'First',
+                          formula: { type: 'value', value: 'red' },
+                        },
+                      ],
+                    },
                   },
                 },
               },
+            ],
+          },
+          legacyEmptyVariants: {
+            type: 'element',
+            tag: 'div',
+            style: {
+              color: 'red',
+              variants: [{ hover: true, style: { color: 'blue' } }],
             },
-          ],
+            variants: [],
+          },
         },
-        emptyVariants: {
-          type: 'element',
-          tag: 'div',
-          style: { display: 'flex' },
-          variants: [],
-        },
-      },
-    }
+      }),
+    ) as Component
 
     const stripped = removeTestData(component)
     const rootNode = stripped.nodes?.root
-    const emptyVariantsNode = stripped.nodes?.emptyVariants
-    if (rootNode?.type !== 'element' || emptyVariantsNode?.type !== 'element') {
+    const legacyNode = stripped.nodes?.legacyEmptyVariants
+    if (rootNode?.type !== 'element' || legacyNode?.type !== 'element') {
       throw new Error('Expected element nodes')
     }
 
@@ -1620,7 +1626,7 @@ describe('removeTestData', () => {
 
     expect([
       stylesheet.includes(`.${getStaticClassName(rootNode)} {`),
-      stylesheet.includes(`.${getStaticClassName(emptyVariantsNode)} {`),
+      stylesheet.includes(`.${getStaticClassName(legacyNode)} {`),
     ]).toEqual([true, true])
   })
 })

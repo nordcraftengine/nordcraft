@@ -1,11 +1,10 @@
 /* eslint-disable no-console */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { fileURLToPath } from 'node:url'
 
 import {
   getBoolean,
@@ -26,6 +25,12 @@ import {
   hasInformativeTimingSamples,
   summarizeTimeBenchmark,
 } from '../benchmarks/stats'
+import {
+  copyAssetsToWorktree,
+  removeBenchmarkWorktree,
+  repositoryRoot,
+  runCommand,
+} from '../benchmarks/worktree'
 import { profileRules, type ProfileReport } from './issuesBenchmark'
 
 export type Config = {
@@ -111,72 +116,15 @@ export const parseConfig = (
   return config
 }
 
-const runCommand = (
-  command: string[],
-  options?: {
-    cwd?: string
-  },
-) => {
-  const result = Bun.spawnSync(command, {
-    cwd: options?.cwd,
-    stdout: 'inherit',
-    stderr: 'inherit',
-  })
-  if (result.exitCode !== 0) {
-    throw new Error(`Command failed (${result.exitCode}): ${command.join(' ')}`)
-  }
-}
-
-const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-
-const removeBenchmarkWorktree = (worktreePath: string) => {
-  if (!existsSync(worktreePath)) {
-    Bun.spawnSync(['git', 'worktree', 'prune'], {
-      cwd: repositoryRoot,
-      stdout: 'ignore',
-      stderr: 'ignore',
-    })
-    return
-  }
-
-  const cleanupResult = Bun.spawnSync(
-    ['git', 'worktree', 'remove', worktreePath, '--force'],
-    {
-      cwd: repositoryRoot,
-      stdout: 'inherit',
-      stderr: 'inherit',
-    },
-  )
-  if (cleanupResult.exitCode !== 0) {
-    console.warn(
-      `Could not remove benchmark worktree cleanly; pruning stale registration for ${worktreePath}`,
-    )
-    Bun.spawnSync(['git', 'worktree', 'prune'], {
-      cwd: repositoryRoot,
-      stdout: 'ignore',
-      stderr: 'ignore',
-    })
-  }
-  rmSync(worktreePath, { recursive: true, force: true })
-}
-
-const copyBenchmarkAssets = (worktree: string) => {
-  const assets = [
+const copyBenchmarkAssets = (worktree: string) =>
+  copyAssetsToWorktree(worktree, [
     'bin/issuesBenchmark.ts',
     'benchmarks/cli.ts',
     'benchmarks/issueCases.ts',
     'benchmarks/stats.ts',
     'benchmarks/browser/fixtures/benchmark-project.json',
     'benchmarks/browser/fixtures/nordcraft.com.json',
-  ]
-
-  for (const asset of assets) {
-    const source = resolve(repositoryRoot, asset)
-    const destination = join(worktree, asset)
-    mkdirSync(dirname(destination), { recursive: true })
-    cpSync(source, destination)
-  }
-}
+  ])
 
 const isWorkerResponse = (value: unknown): value is WorkerResponse => {
   if (typeof value !== 'object' || value === null) {
