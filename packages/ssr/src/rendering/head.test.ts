@@ -82,7 +82,7 @@ describe('urlWithCacheBuster', () => {
 })
 
 describe('getHeadItems noIndex', () => {
-  test('sets meta:robots to noindex, nofollow and replaces existing robots meta tags when noIndex is true', () => {
+  test('adds default noindex, nofollow robots meta tag only when page has no custom robots meta', () => {
     const project: ToddleProject = {
       id: 'proj-1',
       short_id: 'demo',
@@ -174,7 +174,10 @@ describe('getHeadItems noIndex', () => {
         ],
       ],
       noIndexCustom: [
-        ['meta:robots', '<meta name="robots" content="noindex, nofollow" />'],
+        [
+          'meta:Robots',
+          '<meta data-toddle-id="customRobots" name="Robots" content="index, follow" />',
+        ],
       ],
     })
   })

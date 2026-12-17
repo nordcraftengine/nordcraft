@@ -49,7 +49,7 @@ const createPage = ({
 })
 
 describe('preview runtime', () => {
-  test('sets noindex, nofollow robots meta tag on preview page and 404 page responses', async () => {
+  test('adds default noindex, nofollow robots meta tag on preview pages while preserving custom page robots meta', async () => {
     const project: ToddleProject = {
       id: 'proj-1',
       short_id: 'demo',
@@ -61,6 +61,10 @@ describe('preview runtime', () => {
         Home: createPage({
           name: 'Home',
           path: [],
+        }),
+        CustomRobots: createPage({
+          name: 'CustomRobots',
+          path: [{ type: 'static', name: 'custom-robots' }],
           withIndexFollowRobots: true,
         }),
         '404': createPage({
@@ -89,6 +93,11 @@ describe('preview runtime', () => {
       env as never,
     )
     const homeHtml = await homeRes.text()
+    const customRes = await previewApp.fetch(
+      new Request('https://feature-preview-demo.nordcraft.site/custom-robots'),
+      env as never,
+    )
+    const customHtml = await customRes.text()
     const notFoundRes = await previewApp.fetch(
       new Request('https://feature-preview-demo.nordcraft.site/does-not-exist'),
       env as never,
@@ -97,13 +106,20 @@ describe('preview runtime', () => {
 
     expect({
       homeStatus: homeRes.status,
-      homeRobotsTags: homeHtml.match(/<meta[^>]*name="robots"[^>]*>/g) ?? [],
+      homeRobotsTags: homeHtml.match(/<meta[^>]*name="robots"[^>]*>/gi) ?? [],
+      customStatus: customRes.status,
+      customRobotsTags:
+        customHtml.match(/<meta[^>]*name="robots"[^>]*>/gi) ?? [],
       notFoundStatus: notFoundRes.status,
       notFoundRobotsTags:
-        notFoundHtml.match(/<meta[^>]*name="robots"[^>]*>/g) ?? [],
+        notFoundHtml.match(/<meta[^>]*name="robots"[^>]*>/gi) ?? [],
     }).toEqual({
       homeStatus: 200,
       homeRobotsTags: ['<meta name="robots" content="noindex, nofollow" />'],
+      customStatus: 200,
+      customRobotsTags: [
+        '<meta data-toddle-id="customRobots" name="robots" content="index, follow" />',
+      ],
       notFoundStatus: 404,
       notFoundRobotsTags: [
         '<meta name="robots" content="noindex, nofollow" />',

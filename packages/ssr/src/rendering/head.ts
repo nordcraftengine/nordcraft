@@ -338,15 +338,19 @@ export const getHeadItems = ({
       })
   }
   if (noIndex) {
+    let hasRobotsMeta = false
     for (const key of headItems.keys()) {
       if (key.toLowerCase() === 'meta:robots') {
-        headItems.delete(key)
+        hasRobotsMeta = true
+        break
       }
     }
-    headItems.set(
-      'meta:robots',
-      '<meta name="robots" content="noindex, nofollow" />',
-    )
+    if (!hasRobotsMeta) {
+      headItems.set(
+        'meta:robots',
+        '<meta name="robots" content="noindex, nofollow" />',
+      )
+    }
   }
   return headItems
 }

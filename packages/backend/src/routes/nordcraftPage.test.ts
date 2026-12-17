@@ -378,7 +378,9 @@ describe('nordcraftPage', () => {
 
     const defaultHtml = await (await client.default.$get()).text()
     const noIndexHtml = await (await client.noindex.$get()).text()
-    const noIndexCustomHtml = await (await client['noindex-custom'].$get()).text()
+    const noIndexCustomHtml = await (
+      await client['noindex-custom'].$get()
+    ).text()
 
     const defaultRobotsMatches =
       defaultHtml.match(/<meta[^>]*name="robots"[^>]*>/gi) ?? []
