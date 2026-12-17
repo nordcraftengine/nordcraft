@@ -8,7 +8,7 @@ import {
 } from './className'
 import { createStylesheet } from './style.css'
 import { theme as defaultTheme } from './theme.const'
-import type { StyleVariant } from './variantSelector'
+import { variantSelector, type StyleVariant } from './variantSelector'
 
 describe('toValidClassName()', () => {
   test('it trims leading and trailing whitespace and replace the remaining whitespace with hyphens', () => {
@@ -197,6 +197,29 @@ describe('getClassName()', () => {
         ],
       ]),
       getClassName([undefined, [{ hover: true, style: { color: 'blue' } }]]),
+      getClassName([{ color: 'red' }, undefined]),
+      getClassName([undefined, [{ style: { color: 'red' } }]]),
+      getClassName([
+        undefined,
+        [{ style: { color: 'red' }, mediaQuery: { 'min-width': '600px' } }],
+      ]),
+      getClassName([
+        undefined,
+        [{ style: { color: 'red' }, mediaQuery: { 'min-height': '600px' } }],
+      ]),
+      getClassName([
+        undefined,
+        [{ style: { color: 'red' }, mediaQuery: { 'max-height': '600px' } }],
+      ]),
+      getClassName([
+        undefined,
+        [
+          {
+            style: { color: 'red' },
+            mediaQuery: { 'prefers-reduced-motion': 'reduce' },
+          },
+        ],
+      ]),
     ]
 
     expect(new Set(hashes).size).toBe(hashes.length)
@@ -292,5 +315,49 @@ describe('getPathClassName()', () => {
 
   test('it returns different classnames for different paths', () => {
     expect(getPathClassName('0.1')).not.toBe(getPathClassName('0.2'))
+  })
+})
+
+describe('variantSelector()', () => {
+  test('it builds canonical selectors in order across standard and legacy flags', () => {
+    expect([
+      variantSelector({ style: {} }),
+      variantSelector({ hover: true, style: {} }),
+      variantSelector({
+        className: 'active',
+        evenChild: true,
+        firstChild: true,
+        focusWithin: true,
+        lastChild: true,
+        active: true,
+        autofill: true,
+        checked: true,
+        disabled: true,
+        empty: true,
+        focus: true,
+        hover: true,
+        invalid: true,
+        link: true,
+        visited: true,
+        'first-of-type': true,
+        'focus-visible': true,
+        'last-of-type': true,
+        'popover-open': true,
+        pseudoElement: 'after',
+        style: {},
+      }),
+      variantSelector({
+        'nth-child(even)': true,
+        'first-child': true,
+        'focus-within': true,
+        'last-child': true,
+        style: {},
+      }),
+    ]).toEqual([
+      '',
+      ':hover',
+      '.active:nth-child(even):first-child:focus-within:last-child:active:is(:-webkit-autofill, :autofill):checked:disabled:empty:focus:hover:invalid:link:visited:first-of-type:focus-visible:last-of-type:popover-open::after',
+      ':nth-child(even):first-child:focus-within:last-child',
+    ])
   })
 })

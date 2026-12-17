@@ -1,10 +1,10 @@
 // cSpell: ignore phash
-const SEED = 5381
+export const HASH_SEED = 5381
 
 // When we have separate strings it's useful to run a progressive
 // version of djb2 where we pretend that we're still looping over
 // the same string
-const phash = (h: number, x: string) => {
+export const phash = (h: number, x: string) => {
   let i = x.length
 
   while (i) {
@@ -14,9 +14,11 @@ const phash = (h: number, x: string) => {
   return h
 }
 
+export const phashCode = (h: number, code: number) => (h * 33) ^ code
+
 // This is a djb2 hashing function
 export const hash = (x: string) => {
-  return phash(SEED, x)
+  return phash(HASH_SEED, x)
 }
 
 const AD_REPLACER_R = /(a)(d)/gi
