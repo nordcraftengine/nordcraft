@@ -32,7 +32,6 @@ export const getApp = <T extends Record<string, any>>(options: {
   fileLoaders: MiddlewareHandler[]
   earlyMiddleware?: MiddlewareHandler[]
   cacheBuster?: string
-  bodyEndHtml?: string
 }) => {
   // Inject isEqual on globalThis used by some builtin formulas
   initIsEqual()
@@ -112,21 +111,19 @@ export const getApp = <T extends Record<string, any>>(options: {
   // Load a page if it matches the URL
   app.get(
     '/*',
-    pageHandler({
-      pageLoader: options.pageLoader.loader,
-      urls: options.pageLoader.urls,
-      cacheBuster: options.cacheBuster,
-      bodyEndHtml: options.bodyEndHtml,
-    }),
+    pageHandler(
+      options.pageLoader.loader,
+      options.pageLoader.urls,
+      options.cacheBuster,
+    ),
   )
 
   app.notFound(
-    notFoundLoader({
-      pageLoader: options.pageLoader.loader,
-      urls: options.pageLoader.urls,
-      cacheBuster: options.cacheBuster,
-      bodyEndHtml: options.bodyEndHtml,
-    }) as any,
+    notFoundLoader(
+      options.pageLoader.loader,
+      options.pageLoader.urls,
+      options.cacheBuster,
+    ) as any,
   )
 
   return app

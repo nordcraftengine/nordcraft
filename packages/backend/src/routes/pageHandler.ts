@@ -5,19 +5,12 @@ import type { HonoEnv, HonoProject, HonoRoutes } from '../../hono'
 import type { PageLoader, PageLoaderUrls } from '../loaders/types'
 import { nordcraftPage } from './nordcraftPage'
 
-export const pageHandler =
-  ({
-    pageLoader,
-    urls,
-    cacheBuster,
-    bodyEndHtml,
-  }: {
-    pageLoader: PageLoader
-    urls: PageLoaderUrls
-    cacheBuster?: string
-    bodyEndHtml?: string
-  }): MiddlewareHandler<HonoEnv<HonoRoutes & HonoProject>> =>
-  async (ctx, next) => {
+export const pageHandler: (
+  pageLoader: PageLoader,
+  options: PageLoaderUrls,
+  cacheBuster?: string,
+) => MiddlewareHandler<HonoEnv<HonoRoutes & HonoProject>> =
+  (pageLoader, options, cacheBuster) => async (ctx, next) => {
     const url = new URL(ctx.req.url)
     const pageMatch = matchPageForUrl({
       url,
@@ -35,9 +28,9 @@ export const pageHandler =
         files: pageContent,
         page: component,
         status: pageMatch.name === '404' ? 404 : 200,
-        options: urls,
+        options,
         cacheBuster,
-        bodyEndHtml: ctx.var.bodyEndHtml ?? bodyEndHtml,
+        bodyEndHtml: ctx.var.bodyEndHtml,
       })
     }
     return next()
