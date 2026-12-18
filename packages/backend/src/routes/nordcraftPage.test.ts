@@ -1,7 +1,9 @@
 import {
   DATA_ATTR_COMPONENTS_URL,
   DATA_ATTR_CUSTOM_CODE_URL,
+  HeadTagTypes,
   PAGE_STATE_SCRIPT_ID,
+  valueFormula,
   type PageStateData,
 } from '@nordcraft/core'
 import * as ssrRenderingApi from '@nordcraft/ssr/rendering/api'
@@ -316,6 +318,89 @@ describe('nordcraftPage', () => {
       defaultContainsBranding: false,
       brandedEndsWithBrandingHtml: true,
       brandingAfterRuntimeScript: true,
+    })
+  })
+
+  it('sets noindex, nofollow robots meta tag when noIndex is true and page has no custom robots meta', async () => {
+    const pageWithRobotsMeta = {
+      ...mockPage,
+      route: {
+        ...mockPage.route,
+        info: {
+          meta: {
+            customRobots: {
+              tag: HeadTagTypes.Meta,
+              index: 10,
+              attrs: {
+                name: valueFormula('robots'),
+                content: valueFormula('index, follow'),
+              },
+            },
+          },
+        },
+      },
+    }
+    const app = new Hono()
+    app.use('*', timing())
+    app.get('/default', (c) => {
+      return nordcraftPage({
+        hono: c as any,
+        project: mockProject,
+        files: mockFiles,
+        page: mockPage,
+        status: 200,
+        options: mockOptions,
+      })
+    })
+    app.get('/noindex', (c) => {
+      return nordcraftPage({
+        hono: c as any,
+        project: mockProject,
+        files: mockFiles,
+        page: mockPage,
+        status: 200,
+        options: mockOptions,
+        noIndex: true,
+      })
+    })
+    app.get('/noindex-custom', (c) => {
+      return nordcraftPage({
+        hono: c as any,
+        project: mockProject,
+        files: mockFiles,
+        page: pageWithRobotsMeta,
+        status: 200,
+        options: mockOptions,
+        noIndex: true,
+      })
+    })
+    const client: any = testClient(app)
+
+    const defaultHtml = await (await client.default.$get()).text()
+    const noIndexHtml = await (await client.noindex.$get()).text()
+    const noIndexCustomHtml = await (
+      await client['noindex-custom'].$get()
+    ).text()
+
+    const defaultRobotsMatches =
+      defaultHtml.match(/<meta[^>]*name="robots"[^>]*>/gi) ?? []
+    const noIndexRobotsMatches =
+      noIndexHtml.match(/<meta[^>]*name="robots"[^>]*>/gi) ?? []
+    const noIndexCustomRobotsMatches =
+      noIndexCustomHtml.match(/<meta[^>]*name="robots"[^>]*>/gi) ?? []
+
+    expect({
+      defaultRobotsMatches,
+      noIndexRobotsMatches,
+      noIndexCustomRobotsMatches,
+    }).toEqual({
+      defaultRobotsMatches: [],
+      noIndexRobotsMatches: [
+        '<meta name="robots" content="noindex, nofollow" />',
+      ],
+      noIndexCustomRobotsMatches: [
+        '<meta data-toddle-id="customRobots" name="robots" content="index, follow" />',
+      ],
     })
   })
 })

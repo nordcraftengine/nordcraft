@@ -47,6 +47,7 @@ export const nordcraftPage = async ({
   options,
   cacheBuster,
   bodyEndHtml,
+  noIndex,
 }: {
   hono: Context<HonoEnv<any>>
   project: ToddleProject
@@ -56,6 +57,7 @@ export const nordcraftPage = async ({
   options: PageLoaderUrls
   cacheBuster?: string
   bodyEndHtml?: string
+  noIndex?: boolean
 }) => {
   const usesCustomCode = files.customCode
   const nordcraftPageTimingKey = 'nordcraftPage'
@@ -140,6 +142,7 @@ export const nordcraftPage = async ({
       data,
       themes,
       customProperties,
+      noIndex,
     }),
   })
   const charset = getCharset({

@@ -47,6 +47,7 @@ export const getHeadItems = ({
   themes,
   url,
   customProperties,
+  noIndex,
 }: {
   // Optional cache buster for reset stylesheet + manifest url. Could be a commit sha for instance
   cacheBuster?: string
@@ -61,6 +62,7 @@ export const getHeadItems = ({
   themes: Record<string, OldTheme | Theme>
   url: URL
   customProperties: ReadonlyArray<string>
+  noIndex?: boolean
 }): Map<HeadItemType, string> => {
   const pageInfo = page.route?.info
   const title = getPageTitle({
@@ -334,6 +336,21 @@ export const getHeadItems = ({
           )
         }
       })
+  }
+  if (noIndex) {
+    let hasRobotsMeta = false
+    for (const key of headItems.keys()) {
+      if (key.toLowerCase() === 'meta:robots') {
+        hasRobotsMeta = true
+        break
+      }
+    }
+    if (!hasRobotsMeta) {
+      headItems.set(
+        'meta:robots',
+        '<meta name="robots" content="noindex, nofollow" />',
+      )
+    }
   }
   return headItems
 }
