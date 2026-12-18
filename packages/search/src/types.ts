@@ -152,6 +152,8 @@ export type Code =
   | 'unknown api service'
   | 'unknown api'
   | 'unknown attribute'
+  | 'unknown builtin action'
+  | 'unknown builtin formula'
   | 'unknown classname'
   | 'unknown component attribute'
   | 'unknown component formula input'
