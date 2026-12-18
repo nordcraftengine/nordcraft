@@ -58,7 +58,7 @@ describe('renderPageBody', () => {
       req: {} as any,
     })
     expect(html).toBe(
-      '<div data-test-attr="test" data-id="0" data-node-id="root" class="cUimVL"></div>',
+      '<div data-test-attr="test" data-id="0" data-node-id="root" class="czOpkt"></div>',
     )
   })
 
@@ -1426,7 +1426,7 @@ describe('renderPageBody', () => {
     })
 
     expect(html).toBe(
-      '<div data-id="0" data-node-id="root" class="dspZcA extra-class HomePage:root bnID nc-carousel-root"></div>',
+      '<div data-id="0" data-node-id="root" class="ctatDw extra-class HomePage:root bnID nc-carousel-root"></div>',
     )
   })
 })

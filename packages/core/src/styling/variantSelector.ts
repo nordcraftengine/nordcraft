@@ -60,31 +60,72 @@ export interface StyleVariant {
   visited?: Nullable<boolean>
 }
 
-export const variantSelector = (variant: StyleVariant) =>
-  [
-    (variant.className ?? variant['class']) && `.${variant.className}`,
-    (variant.evenChild ??
-      variant['even-child'] ??
-      variant['nth-child(even)']) &&
-      ':nth-child(even)',
-    (variant.firstChild ?? variant['first-child']) && ':first-child',
-    (variant.focusWithin ?? variant['focus-within']) && ':focus-within',
-    (variant.lastChild ?? variant['last-child']) && ':last-child',
-    variant.active && ':active',
-    variant.autofill && ':is(:-webkit-autofill, :autofill)',
-    variant.checked && ':checked',
-    variant.disabled && ':disabled',
-    variant.empty && ':empty',
-    variant.focus && ':focus',
-    variant.hover && ':hover',
-    variant.invalid && ':invalid',
-    variant.link && ':link',
-    variant.visited && ':visited',
-    variant['first-of-type'] && ':first-of-type',
-    variant['focus-visible'] && ':focus-visible',
-    variant['last-of-type'] && ':last-of-type',
-    variant['popover-open'] && ':popover-open',
-    variant.pseudoElement && `::${variant.pseudoElement}`,
-  ]
-    .filter(Boolean)
-    .join('')
+export const variantSelector = (variant: StyleVariant) => {
+  let selector = ''
+  const className = variant.className ?? variant['class']
+  if (className) {
+    selector += `.${className}`
+  }
+  if (
+    variant.evenChild ??
+    variant['even-child'] ??
+    variant['nth-child(even)']
+  ) {
+    selector += ':nth-child(even)'
+  }
+  if (variant.firstChild ?? variant['first-child']) {
+    selector += ':first-child'
+  }
+  if (variant.focusWithin ?? variant['focus-within']) {
+    selector += ':focus-within'
+  }
+  if (variant.lastChild ?? variant['last-child']) {
+    selector += ':last-child'
+  }
+  if (variant.active) {
+    selector += ':active'
+  }
+  if (variant.autofill) {
+    selector += ':is(:-webkit-autofill, :autofill)'
+  }
+  if (variant.checked) {
+    selector += ':checked'
+  }
+  if (variant.disabled) {
+    selector += ':disabled'
+  }
+  if (variant.empty) {
+    selector += ':empty'
+  }
+  if (variant.focus) {
+    selector += ':focus'
+  }
+  if (variant.hover) {
+    selector += ':hover'
+  }
+  if (variant.invalid) {
+    selector += ':invalid'
+  }
+  if (variant.link) {
+    selector += ':link'
+  }
+  if (variant.visited) {
+    selector += ':visited'
+  }
+  if (variant['first-of-type']) {
+    selector += ':first-of-type'
+  }
+  if (variant['focus-visible']) {
+    selector += ':focus-visible'
+  }
+  if (variant['last-of-type']) {
+    selector += ':last-of-type'
+  }
+  if (variant['popover-open']) {
+    selector += ':popover-open'
+  }
+  if (variant.pseudoElement) {
+    selector += `::${variant.pseudoElement}`
+  }
+  return selector
+}

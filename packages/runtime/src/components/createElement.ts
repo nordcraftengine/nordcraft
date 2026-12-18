@@ -34,7 +34,7 @@ import { createNode } from './createNode'
 import { claimHydratedChild, reconcileHydratedChildren } from './hydration'
 
 // Cache class names by node definition object. Repeat items share the same
-// node reference, so this avoids re-stringifying/hashing identical style
+// node reference, so this avoids re-hashing identical style/variant
 // objects hundreds of times per list render. WeakMap entries are collected
 // when cloned page components are discarded.
 const classNameByNode = new WeakMap<object, string>()
@@ -180,7 +180,7 @@ export function createElement({
 
   // class names are baked during preprocessing, except for in editor-preview where we generate them on the fly
   // Check the per-node cache first to avoid the `variants.some(...)` closure
-  // + JSON.stringify on every repeat instance (200x per list).
+  // and re-hashing styles/variants on every repeat instance (200x per list).
   let initialClasses = ''
   if (!claimed) {
     let cachedClass = classNameByNode.get(node)

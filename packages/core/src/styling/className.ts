@@ -2,38 +2,137 @@ import type {
   ComponentNodeModel,
   CustomProperty,
   ElementNodeModel,
+  MediaQuery,
   NodeStyleModel,
 } from '../component/component.types'
 import type { Nullable } from '../types'
 import { appendUnit } from './customProperty'
-import { generateAlphabeticName, hash } from './hash'
-import type { StyleVariant } from './variantSelector'
+import {
+  generateAlphabeticName,
+  hash,
+  HASH_SEED,
+  phash,
+  phashCode,
+} from './hash'
+import { variantSelector, type StyleVariant } from './variantSelector'
 
-// Classnames are reused a lot, and JS hashing is expensive, so there is benefit in caching them in a native hashmap.
-const CLASSNAME_LOOKUP = new Map<string, string>()
+// ASCII control-character delimiters prevent boundary collisions between adjacent fields
+const STYLE_TAG = 26
+const FIELD_SEPARATOR = 27
+const VARIANT_SEPARATOR = 28
+const VARIANTS_TAG = 29
+const ENTRY_SEPARATOR = 30
+const KEY_VALUE_SEPARATOR = 31
+const STARTING_STYLE_FLAG = 1
+
+const MEDIA_QUERY_KEYS = Object.keys({
+  'min-width': true,
+  'max-width': true,
+  'min-height': true,
+  'max-height': true,
+  'prefers-reduced-motion': true,
+} satisfies Record<keyof MediaQuery, true>) as ReadonlyArray<keyof MediaQuery>
+
+const hashEntry = (h: number, key: string, value: string) =>
+  phashCode(
+    phash(phashCode(phash(h, key), KEY_VALUE_SEPARATOR), value),
+    ENTRY_SEPARATOR,
+  )
+
+const hashStyle = (style: Nullable<NodeStyleModel>) => {
+  if (!style) {
+    return null
+  }
+  let h = HASH_SEED
+  let hasEntries = false
+  for (const key in style) {
+    const value = style[key]
+    if (typeof value === 'string' || typeof value === 'number') {
+      hasEntries = true
+      h = hashEntry(h, key, typeof value === 'string' ? value : String(value))
+    }
+  }
+  return hasEntries ? h : null
+}
+
+const hashMediaQuery = (h: number, mediaQuery: Nullable<MediaQuery>) => {
+  if (!mediaQuery) {
+    return h
+  }
+  for (const key of MEDIA_QUERY_KEYS) {
+    const value = mediaQuery[key]
+    if (value != null) {
+      h = hashEntry(h, key, value)
+    }
+  }
+  return h
+}
+
+// Classnames are reused a lot; caching the generated base-52 name by numeric hash
+// avoids re-running generateAlphabeticName without retaining serialized style strings.
+const CLASSNAME_LOOKUP = new Map<number, string>()
 
 export const getClassName = (
   object: [Nullable<NodeStyleModel>, Nullable<StyleVariant[]>],
 ) => {
-  const stringified = JSON.stringify(
-    object.filter(
-      (item) =>
-        item !== null && // Skip nullish values
-        item !== undefined &&
-        (Array.isArray(item) ? item.length > 0 : true) && // Skip empty arrays/objects
-        (typeof item === 'object' ? Object.keys(item).length > 0 : true),
-    ),
-  )
-  if (CLASSNAME_LOOKUP.has(stringified)) {
-    return CLASSNAME_LOOKUP.get(stringified)!
+  let h = HASH_SEED
+  for (let i = 0; i < object.length; i++) {
+    const item = object[i]
+    if (item == null) {
+      continue
+    }
+    if (Array.isArray(item)) {
+      let hasVariants = false
+      let vh = phashCode(h, VARIANTS_TAG)
+      for (let j = 0; j < item.length; j++) {
+        const variant = item[j]
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+        if (!variant) {
+          continue
+        }
+        const styleHash = hashStyle(variant.style)
+        if (styleHash === null) {
+          continue
+        }
+        hasVariants = true
+        vh = phashCode(vh, VARIANT_SEPARATOR)
+        const selector = variantSelector(variant)
+        if (selector) {
+          vh = phash(vh, selector)
+        }
+        vh = phashCode(vh, FIELD_SEPARATOR)
+        vh = hashMediaQuery(vh, variant.mediaQuery)
+        vh = phashCode(vh, FIELD_SEPARATOR)
+        if (variant.breakpoint != null) {
+          vh = phash(vh, variant.breakpoint)
+        }
+        vh = phashCode(vh, FIELD_SEPARATOR)
+        if (variant.startingStyle) {
+          vh = phashCode(vh, STARTING_STYLE_FLAG)
+        }
+        vh = phashCode(vh, styleHash)
+      }
+      if (hasVariants) {
+        h = vh
+      }
+    } else if (typeof item === 'object') {
+      const styleHash = hashStyle(item)
+      if (styleHash !== null) {
+        h = phashCode(phashCode(h, STYLE_TAG), styleHash)
+      }
+    }
   }
-  const className = generateAlphabeticName(hash(stringified))
-  CLASSNAME_LOOKUP.set(stringified, className)
+  const hashKey = Math.abs(h)
+  const cached = CLASSNAME_LOOKUP.get(hashKey)
+  if (cached !== undefined) {
+    return cached
+  }
+  const className = generateAlphabeticName(hashKey)
+  CLASSNAME_LOOKUP.set(hashKey, className)
   return className
 }
 
-// Path classnames are reused heavily (one per node render), so we want to cache them
-// Kept separate from CLASSNAME_LOOKUP to avoid key collisions between paths and stringified style objects.
+// Path classnames are reused heavily (one per node render), so we cache them by path string.
 const PATH_CLASSNAME_LOOKUP = new Map<string, string>()
 
 export const getPathClassName = (path: string) => {

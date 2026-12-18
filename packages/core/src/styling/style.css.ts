@@ -3,6 +3,7 @@ import type {
   Component,
   ComponentNodeModel,
   ElementNodeModel,
+  MediaQuery,
   NodeStyleModel,
 } from '../component/component.types'
 import type { Nullable } from '../types'
@@ -91,6 +92,20 @@ export const styleToCss = (style: Nullable<NodeStyleModel>) => {
     .join('\n      ')
 }
 
+export const formatMediaQuery = (mediaQuery: Nullable<MediaQuery>) => {
+  if (!mediaQuery) {
+    return ''
+  }
+  let query = ''
+  for (const key in mediaQuery) {
+    const value = mediaQuery[key as keyof MediaQuery]
+    if (isDefined(value)) {
+      query += query ? `) and (${key}: ${value}` : `${key}: ${value}`
+    }
+  }
+  return query
+}
+
 export const getNodeStyles = (
   node: ElementNodeModel | ComponentNodeModel,
   classHash: string,
@@ -156,13 +171,11 @@ export const getNodeStyles = (
           },
         )
 
-        if (variant.mediaQuery) {
+        const mediaQuery = formatMediaQuery(variant.mediaQuery)
+        if (mediaQuery) {
           return `
 
-    @media (${Object.entries(variant.mediaQuery)
-      .filter(([_, value]) => value !== null && value !== undefined)
-      .map(([key, value]) => `${key}: ${value}`)
-      .join(') and (')}) {${renderedVariant}
+    @media (${mediaQuery}) {${renderedVariant}
     }`
         }
 
