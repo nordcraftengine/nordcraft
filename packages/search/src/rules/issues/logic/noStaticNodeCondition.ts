@@ -1,3 +1,4 @@
+import { toBoolean } from '@nordcraft/core'
 import type {
   FixFunction,
   FormulaNode,
@@ -20,7 +21,7 @@ export const noStaticNodeCondition: IssueRule<
   level: 'warning',
   category: 'Quality',
   nodeTypes: 'formula',
-  visit: (report, { path, value }) => {
+  visit: (report, { path, value, component, files }) => {
     if (!(
       path.length === 5 &&
       path[0] === 'components' &&
@@ -30,27 +31,32 @@ export const noStaticNodeCondition: IssueRule<
       return
     }
 
-    const { isStatic, result } = contextlessEvaluateFormula(value)
-    if (isStatic) {
+    const { isStatic, isEvaluated, result } = contextlessEvaluateFormula(
+      value,
+      {
+        component,
+        formulas: files.formulas,
+        packages: files.packages,
+      },
+    )
+    if (isStatic && isEvaluated) {
+      const isTruthy = toBoolean(result)
       // - if truthy: "Condition is always true, you can safely remove the condition as it will always be rendered."
       // - if falsy: "Condition is always false, you can safely remove the entire node as it will never be rendered."
       report({
         path,
         info: {
-          title:
-            Boolean(result) === true
-              ? `Unnecessary show/hide, value is always truthy`
-              : `Unnecessary show/hide, value is always falsy`,
-          description:
-            Boolean(result) === true
-              ? `Condition always evaluates to **show** the element. Consider removing the show/hide formula.`
-              : `Condition always evaluates to **hide** the element. Consider removing the element node.`,
+          title: isTruthy
+            ? `Unnecessary show/hide, value is always truthy`
+            : `Unnecessary show/hide, value is always falsy`,
+          description: isTruthy
+            ? `Condition always evaluates to **show** the element. Consider removing the show/hide formula.`
+            : `Condition always evaluates to **hide** the element. Consider removing the element node.`,
         },
         details: {
           result,
         },
-        fixes:
-          Boolean(result) === true ? ['remove-condition'] : ['remove-node'],
+        fixes: isTruthy ? ['remove-condition'] : ['remove-node'],
       })
     }
   },

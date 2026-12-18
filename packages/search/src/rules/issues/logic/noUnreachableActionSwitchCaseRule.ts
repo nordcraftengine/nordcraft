@@ -1,3 +1,4 @@
+import { toBoolean } from '@nordcraft/core'
 import type { ActionModelNode, IssueRule } from '../../../types'
 import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
 
@@ -15,7 +16,7 @@ export const noUnreachableActionSwitchCaseRule: IssueRule<
   level: 'warning',
   category: 'Quality',
   nodeTypes: 'action-model',
-  visit: (report, { nodeType, path, value }) => {
+  visit: (report, { nodeType, path, value, component, files }) => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (nodeType !== 'action-model' || value.type !== 'Switch') {
       return
@@ -38,8 +39,15 @@ export const noUnreachableActionSwitchCaseRule: IssueRule<
         })
         continue
       }
-      const { isStatic, result } = contextlessEvaluateFormula(c.condition)
-      if (isStatic && Boolean(result) === true) {
+      const { isStatic, isEvaluated, result } = contextlessEvaluateFormula(
+        c.condition,
+        {
+          component,
+          formulas: files.formulas,
+          packages: files.packages,
+        },
+      )
+      if (isStatic && isEvaluated && toBoolean(result)) {
         alwaysTrueIndex = i
       }
     }

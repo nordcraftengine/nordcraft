@@ -99,4 +99,50 @@ describe('noUnnecessaryConditionFalsy', () => {
 
     expect(problems).toBeEmpty()
   })
+
+  test('should not report empty string or 0 as falsy under toBoolean semantics', () => {
+    const problems = Array.from(
+      searchProject({
+        files: {
+          components: {
+            test: {
+              name: 'test',
+              nodes: {
+                root: {
+                  type: 'element',
+                  attrs: {
+                    test: {
+                      type: 'and',
+                      arguments: [
+                        {
+                          formula: {
+                            type: 'path',
+                            path: ['Variables', 'flag'],
+                          },
+                        },
+                        { formula: { type: 'value', value: '' } },
+                        { formula: { type: 'value', value: 0 } },
+                      ],
+                    },
+                  },
+                  classes: {},
+                  events: {},
+                  tag: 'div',
+                  children: [],
+                  style: {},
+                },
+              },
+              formulas: {},
+              apis: {},
+              attributes: {},
+              variables: {},
+            },
+          },
+        },
+        rules: [noUnnecessaryConditionFalsy],
+      }),
+    )
+
+    expect(problems).toEqual([])
+  })
 })

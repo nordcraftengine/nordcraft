@@ -32,7 +32,7 @@ export function createRequiredElementAttributeRule({
     level: level,
     category: 'Accessibility',
     nodeTypes: 'component-node',
-    visit: (report, { path, value }) => {
+    visit: (report, { path, value, component, files }) => {
       if (value?.type === 'element' && value.tag === tag) {
         const attributes = Array.isArray(attribute) ? attribute : [attribute]
         if (
@@ -40,12 +40,16 @@ export function createRequiredElementAttributeRule({
             if (!isDefined(value.attrs?.[attr])) {
               return false
             }
-            const { isStatic, result } = contextlessEvaluateFormula(
-              value.attrs[attr],
-            )
+            const { isStatic, isEvaluated, result } =
+              contextlessEvaluateFormula(value.attrs[attr], {
+                component,
+                formulas: files.formulas,
+                packages: files.packages,
+              })
             return (
-              // Dynamic attributes are considered valid
+              // Dynamic or unevaluated attributes are considered valid
               !isStatic ||
+              !isEvaluated ||
               // Static attributes must be truthy as falsy values are not rendered
               (isDefined(result) &&
                 toBoolean(result) &&

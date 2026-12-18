@@ -1,3 +1,4 @@
+import { toBoolean } from '@nordcraft/core'
 import type { FormulaNode, IssueRule } from '../../../types'
 import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
 
@@ -6,15 +7,22 @@ export const noUnnecessaryConditionFalsy: IssueRule<unknown, FormulaNode> = {
   level: 'info',
   category: 'Quality',
   nodeTypes: 'formula',
-  visit: (report, { path, value }) => {
+  visit: (report, { path, value, component, files }) => {
     if (value.type !== 'and') {
       return
     }
 
     if (
       (value.arguments ?? []).some((arg) => {
-        const { result, isStatic } = contextlessEvaluateFormula(arg.formula)
-        return isStatic && Boolean(result) === false
+        const { isStatic, isEvaluated, result } = contextlessEvaluateFormula(
+          arg.formula,
+          {
+            component,
+            formulas: files.formulas,
+            packages: files.packages,
+          },
+        )
+        return isStatic && isEvaluated && !toBoolean(result)
       })
     ) {
       report({

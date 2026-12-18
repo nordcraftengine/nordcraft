@@ -1,3 +1,4 @@
+import { toBoolean } from '@nordcraft/core'
 import type { FormulaNode, IssueRule } from '../../../types'
 import { contextlessEvaluateFormula } from '../../../util/contextlessEvaluateFormula'
 
@@ -14,7 +15,7 @@ export const noUnreachableSwitchCaseRule: IssueRule<
   level: 'warning',
   category: 'Quality',
   nodeTypes: 'formula',
-  visit: (report, { nodeType, path, value }) => {
+  visit: (report, { nodeType, path, value, component, files }) => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (nodeType !== 'formula' || value.type !== 'switch') {
       return
@@ -27,11 +28,18 @@ export const noUnreachableSwitchCaseRule: IssueRule<
       if (!c) {
         return
       }
-      const { isStatic, result } = contextlessEvaluateFormula(c.condition)
-      if (!isStatic) {
+      const { isStatic, isEvaluated, result } = contextlessEvaluateFormula(
+        c.condition,
+        {
+          component,
+          formulas: files.formulas,
+          packages: files.packages,
+        },
+      )
+      if (!isStatic || !isEvaluated) {
         return
       }
-      if (Boolean(result) === true) {
+      if (toBoolean(result)) {
         report({
           path: [...path, 'default'],
           info: {
@@ -72,8 +80,15 @@ export const noUnreachableSwitchCaseRule: IssueRule<
         })
         continue
       }
-      const { isStatic, result } = contextlessEvaluateFormula(c.condition)
-      if (isStatic && Boolean(result) === true) {
+      const { isStatic, isEvaluated, result } = contextlessEvaluateFormula(
+        c.condition,
+        {
+          component,
+          formulas: files.formulas,
+          packages: files.packages,
+        },
+      )
+      if (isStatic && isEvaluated && toBoolean(result)) {
         alwaysTrueIndex = i
       }
     }

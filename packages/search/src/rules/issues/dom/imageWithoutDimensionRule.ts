@@ -13,7 +13,7 @@ export const imageWithoutDimensionRule: IssueRule<unknown, ComponentNodeNode> =
     level: 'warning',
     category: 'Performance',
     nodeTypes: 'component-node',
-    visit: (report, { path, value }) => {
+    visit: (report, { path, value, component, files }) => {
       if (value?.type !== 'element' || !['img', 'source'].includes(value.tag)) {
         return
       }
@@ -23,15 +23,29 @@ export const imageWithoutDimensionRule: IssueRule<unknown, ComponentNodeNode> =
       let hasValidAspectRatio = false
 
       if (isDefined(value.attrs?.width)) {
-        const widthEval = contextlessEvaluateFormula(value.attrs.width)
-        // If dynamic, we assume it is valid
-        hasValidWidth ||= !widthEval.isStatic || checkValue(widthEval.result)
+        const widthEval = contextlessEvaluateFormula(value.attrs.width, {
+          component,
+          formulas: files.formulas,
+          packages: files.packages,
+        })
+        // If dynamic or unevaluated, we assume it is valid
+        hasValidWidth ||=
+          !widthEval.isStatic ||
+          !widthEval.isEvaluated ||
+          checkValue(widthEval.result)
       }
 
       if (isDefined(value.attrs?.height)) {
-        const heightEval = contextlessEvaluateFormula(value.attrs.height)
-        // If dynamic, we assume it is valid
-        hasValidHeight ||= !heightEval.isStatic || checkValue(heightEval.result)
+        const heightEval = contextlessEvaluateFormula(value.attrs.height, {
+          component,
+          formulas: files.formulas,
+          packages: files.packages,
+        })
+        // If dynamic or unevaluated, we assume it is valid
+        hasValidHeight ||=
+          !heightEval.isStatic ||
+          !heightEval.isEvaluated ||
+          checkValue(heightEval.result)
       }
 
       ;[

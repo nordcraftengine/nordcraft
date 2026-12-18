@@ -11,7 +11,7 @@ export const noStaticRepeatKeyRule: IssueRule<
   level: 'warning',
   category: 'Quality',
   nodeTypes: 'component-node',
-  visit: (report, { nodeType, path, value }) => {
+  visit: (report, { nodeType, path, value, component, files }) => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (nodeType !== 'component-node' || !value || value.type === 'slot') {
       return
@@ -21,7 +21,11 @@ export const noStaticRepeatKeyRule: IssueRule<
     if (repeatKey == null) {
       return
     }
-    const { isStatic, result } = contextlessEvaluateFormula(repeatKey)
+    const { isStatic, result } = contextlessEvaluateFormula(repeatKey, {
+      component,
+      formulas: files.formulas,
+      packages: files.packages,
+    })
     if (!isStatic) {
       return
     }

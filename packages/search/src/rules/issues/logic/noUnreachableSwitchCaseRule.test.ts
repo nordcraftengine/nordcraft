@@ -225,4 +225,45 @@ describe('noUnreachableSwitchCaseRule', () => {
     )
     expect(problems).toBeEmpty()
   })
+
+  test('should treat empty string and 0 conditions as always true under toBoolean semantics', () => {
+    const problems = Array.from(
+      searchProject({
+        files: componentWithFormula({
+          type: 'switch',
+          cases: [
+            {
+              condition: { type: 'value', value: '' },
+              formula: { type: 'value', value: 'then' },
+            },
+          ],
+          default: { type: 'value', value: 'else' },
+        }) as any,
+        rules: [noUnreachableSwitchCaseRule],
+      }),
+    )
+
+    expect(problems).toEqual([
+      {
+        code: 'no-unreachable-switch-case',
+        level: 'warning',
+        category: 'Quality',
+        path: [
+          'components',
+          'test',
+          'nodes',
+          'root',
+          'attrs',
+          'title',
+          'default',
+        ],
+        info: {
+          title: 'Unreachable else',
+          description:
+            'The **else** is never reached as the condition always evaluates to **true**. Consider removing it.',
+        },
+        details: { alwaysTrueIndex: 0, unreachableIndex: 1 },
+      },
+    ])
+  })
 })
