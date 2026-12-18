@@ -65,6 +65,7 @@ const loadProject = ({
 const app = getApp({
   getConnInfo,
   noIndex: true,
+  shouldCache: false,
   stylesheetRouter: {
     path: '/.toddle/stylesheet/:pageName{.+.css}',
     handler: stylesheetHandler,

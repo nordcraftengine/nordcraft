@@ -16,9 +16,13 @@ const createRoutes = (): Routes => ({
   routes: {},
 })
 
-const createTestApp = (config?: ProjectFiles['config']) =>
+const createTestApp = (
+  config?: ProjectFiles['config'],
+  options?: { shouldCache?: boolean },
+) =>
   getApp({
     getConnInfo,
+    shouldCache: options?.shouldCache,
     fileLoaders: [
       async (c, next) => {
         c.set('routes', createRoutes())
@@ -157,11 +161,13 @@ describe('favicon route', () => {
       failed: {
         status: failedRes.status,
         contentType: failedRes.headers.get('content-type'),
+        cacheControl: failedRes.headers.get('cache-control'),
         body: await failedRes.text(),
       },
       missing: {
         status: missingRes.status,
         contentType: missingRes.headers.get('content-type'),
+        cacheControl: missingRes.headers.get('cache-control'),
         body: await missingRes.text(),
       },
     }).toEqual({
@@ -178,11 +184,123 @@ describe('favicon route', () => {
       failed: {
         status: 404,
         contentType: 'image/x-icon',
+        cacheControl: null,
         body: '',
       },
       missing: {
         status: 404,
         contentType: 'image/x-icon',
+        cacheControl: 'public, max-age=3600',
+        body: '',
+      },
+    })
+  })
+
+  it('omits Cache-Control on 200 and 404 when shouldCache is false and never caches failed upstream fetches', async () => {
+    const uncachedIconApp = createTestApp(
+      {
+        meta: {
+          icon: {
+            formula: valueFormula('https://cdn.example.com/icon.svg'),
+          },
+        },
+      },
+      { shouldCache: false },
+    )
+    const uncachedMissingApp = createTestApp({}, { shouldCache: false })
+    const invalidCachedApp = createTestApp({
+      meta: {
+        icon: {
+          formula: valueFormula('http://[invalid'),
+        },
+      },
+    })
+    const errorCachedApp = createTestApp({
+      meta: {
+        icon: {
+          formula: valueFormula('https://cdn.example.com/error.png'),
+        },
+      },
+    })
+
+    const uncachedOkRes = await uncachedIconApp.request(
+      'https://example.com/favicon.ico',
+    )
+    const uncachedMissingRes = await uncachedMissingApp.request(
+      'https://example.com/favicon.ico',
+    )
+    const invalidCachedRes = await invalidCachedApp.request(
+      'https://example.com/favicon.ico',
+    )
+
+    fetchSpy?.mockImplementationOnce(
+      Object.assign(
+        async () => {
+          throw new Error('network error')
+        },
+        { preconnect: () => {} },
+      ),
+    )
+    const consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {})
+    let errorCachedRes: Response
+    try {
+      errorCachedRes = await errorCachedApp.request(
+        'https://example.com/favicon.ico',
+      )
+    } finally {
+      consoleErrorSpy.mockRestore()
+    }
+
+    expect({
+      fetchedUrls,
+      uncachedOk: {
+        status: uncachedOkRes.status,
+        contentType: uncachedOkRes.headers.get('content-type'),
+        cacheControl: uncachedOkRes.headers.get('cache-control'),
+        body: await uncachedOkRes.text(),
+      },
+      uncachedMissing: {
+        status: uncachedMissingRes.status,
+        contentType: uncachedMissingRes.headers.get('content-type'),
+        cacheControl: uncachedMissingRes.headers.get('cache-control'),
+        body: await uncachedMissingRes.text(),
+      },
+      invalidCached: {
+        status: invalidCachedRes.status,
+        contentType: invalidCachedRes.headers.get('content-type'),
+        cacheControl: invalidCachedRes.headers.get('cache-control'),
+        body: await invalidCachedRes.text(),
+      },
+      errorCached: {
+        status: errorCachedRes.status,
+        contentType: errorCachedRes.headers.get('content-type'),
+        cacheControl: errorCachedRes.headers.get('cache-control'),
+        body: await errorCachedRes.text(),
+      },
+    }).toEqual({
+      fetchedUrls: ['https://cdn.example.com/icon.svg'],
+      uncachedOk: {
+        status: 200,
+        contentType: 'image/png',
+        cacheControl: null,
+        body: 'png-bytes',
+      },
+      uncachedMissing: {
+        status: 404,
+        contentType: 'image/x-icon',
+        cacheControl: null,
+        body: '',
+      },
+      invalidCached: {
+        status: 404,
+        contentType: 'image/x-icon',
+        cacheControl: 'public, max-age=3600',
+        body: '',
+      },
+      errorCached: {
+        status: 404,
+        contentType: 'image/x-icon',
+        cacheControl: null,
         body: '',
       },
     })

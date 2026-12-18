@@ -33,6 +33,7 @@ export const getApp = <T extends Record<string, any>>(options: {
   earlyMiddleware?: MiddlewareHandler[]
   cacheBuster?: string
   noIndex?: boolean
+  shouldCache?: boolean
 }) => {
   // Inject isEqual on globalThis used by some builtin formulas
   initIsEqual()
@@ -106,7 +107,7 @@ export const getApp = <T extends Record<string, any>>(options: {
   app.get('/sitemap.xml', sitemap)
   app.get('/robots.txt', robots)
   app.get('/manifest.json', manifest)
-  app.get('/favicon.ico', favicon)
+  app.get('/favicon.ico', favicon({ shouldCache: options.shouldCache ?? true }))
   app.get('/serviceWorker.js', serviceWorker)
 
   // Load a page if it matches the URL

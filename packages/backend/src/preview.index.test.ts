@@ -103,6 +103,10 @@ describe('preview runtime', () => {
       env as never,
     )
     const notFoundHtml = await notFoundRes.text()
+    const faviconRes = await previewApp.fetch(
+      new Request('https://feature-preview-demo.nordcraft.site/favicon.ico'),
+      env as never,
+    )
 
     expect({
       homeStatus: homeRes.status,
@@ -113,6 +117,12 @@ describe('preview runtime', () => {
       notFoundStatus: notFoundRes.status,
       notFoundRobotsTags:
         notFoundHtml.match(/<meta[^>]*name="robots"[^>]*>/gi) ?? [],
+      favicon: {
+        status: faviconRes.status,
+        contentType: faviconRes.headers.get('content-type'),
+        cacheControl: faviconRes.headers.get('cache-control'),
+        body: await faviconRes.text(),
+      },
     }).toEqual({
       homeStatus: 200,
       homeRobotsTags: ['<meta name="robots" content="noindex, nofollow" />'],
@@ -124,6 +134,12 @@ describe('preview runtime', () => {
       notFoundRobotsTags: [
         '<meta name="robots" content="noindex, nofollow" />',
       ],
+      favicon: {
+        status: 404,
+        contentType: 'image/x-icon',
+        cacheControl: null,
+        body: '',
+      },
     })
   })
 })
