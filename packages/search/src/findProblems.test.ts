@@ -107,6 +107,17 @@ describe('findProblems fixes', () => {
               description: `**Image elements** should have explicit width and height to prevent layout shifts.\n[Learn more](https://web.dev/articles/serve-images-with-correct-dimensions#avoid_layout_shifts_by_specifying_dimensions)`,
             },
           } satisfies IssueResult,
+          {
+            path: ['config', 'meta', 'icon'],
+            code: 'missing project icon',
+            category: 'SEO',
+            level: 'warning',
+            info: {
+              title: 'Missing project icon',
+              description:
+                'This project has no icon configured. Add a project icon in project settings or declare an icon `<link>` tag in the head of every page.',
+            },
+          } satisfies IssueResult,
         ],
       },
     ])
@@ -196,6 +207,17 @@ describe('findProblems fixes', () => {
                 scopes: ['instance', 'component'],
               },
             ],
+          } satisfies IssueResult,
+          {
+            path: ['config', 'meta', 'icon'],
+            code: 'missing project icon',
+            category: 'SEO',
+            level: 'warning',
+            info: {
+              title: 'Missing project icon',
+              description:
+                'This project has no icon configured. Add a project icon in project settings or declare an icon `<link>` tag in the head of every page.',
+            },
           } satisfies IssueResult,
         ],
       },
@@ -344,6 +366,17 @@ describe('findProblems fixes', () => {
                 scopes: ['instance', 'component', 'project'],
               },
             ],
+          } satisfies IssueResult,
+          {
+            path: ['config', 'meta', 'icon'],
+            code: 'missing project icon',
+            category: 'SEO',
+            level: 'warning',
+            info: {
+              title: 'Missing project icon',
+              description:
+                'This project has no icon configured. Add a project icon in project settings or declare an icon `<link>` tag in the head of every page.',
+            },
           } satisfies IssueResult,
         ],
       },

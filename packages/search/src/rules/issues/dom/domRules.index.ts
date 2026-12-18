@@ -4,6 +4,7 @@ import { createRequiredElementAttributeRule } from './createRequiredElementAttri
 import { createRequiredMetaTagRule } from './createRequiredMetaTagRule'
 import { elementWithoutInteractiveContentRule } from './elementWithoutInteractiveContentRule'
 import { imageWithoutDimensionRule } from './imageWithoutDimensionRule'
+import { missingProjectIconRule } from './missingProjectIconRule'
 import { nonEmptyVoidElementRule } from './nonEmptyVoidElementRule'
 
 export default [
@@ -52,4 +53,5 @@ export default [
   ),
   elementWithoutInteractiveContentRule,
   imageWithoutDimensionRule,
+  missingProjectIconRule,
 ]
