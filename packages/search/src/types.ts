@@ -102,6 +102,7 @@ export type Code =
   | 'legacy formula'
   | 'legacy style variable'
   | 'legacy theme'
+  | 'missing project icon'
   | 'named component formula'
   | 'named component workflow'
   | 'no action reference metadata'
