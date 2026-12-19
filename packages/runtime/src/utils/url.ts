@@ -39,7 +39,7 @@ export const getLocationUrl = ({
     })
     .join('&')
 
-  return `${path}${hashString}${
+  return `${path}${
     queryString.length > 0 ? '?' + queryString : ''
-  }`
+  }${hashString}`
 }
