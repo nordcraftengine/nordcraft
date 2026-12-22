@@ -66,7 +66,7 @@
         "@nordcraft/core": "workspace:*",
         "@types/css-tree": "2.3.11",
         "@webref/elements": "2.7.1",
-        "@webref/events": "1.27.0",
+        "@webref/events": "1.30.1",
         "css-tree": "3.2.1",
         "mdn-data": "2.37.2",
       },
@@ -420,7 +420,7 @@
 
     "@webref/elements": ["@webref/elements@2.7.1", "", {}, "sha512-ke5VQWxr7vGket8tObjgNrmQ/+BO7MY1XL9gb0auPnHRzW7EN1Xpv5O237glCd4HWRrro05fBpBFXTPHlb24pw=="],
 
-    "@webref/events": ["@webref/events@1.27.0", "", {}, "sha512-hM4AbUYioaRtfzGUMmqHeG/DhF8g3nr76PFJNqS2GqBndAp7sWewEcofq7MgqncQs+R7K9FbxVR7c4soOU9zaQ=="],
+    "@webref/events": ["@webref/events@1.30.1", "", {}, "sha512-Z2fxf0KXQNY3/m9B122cNbkX7h9DMU4q8AK43SjMqMDC1ARzNE2ba1Veeye5UOqUmR0Q1A/kL2IXWRpfNblKYw=="],
 
     "abort-controller": ["abort-controller@3.0.0", "", { "dependencies": { "event-target-shim": "^5.0.0" } }, "sha512-h8lQ8tacZYnR3vNQTgibj+tODHI5/+l06Au2Pcriv/Gmet0eaj4TwWH41sO9wnHDiQsEj19q0drzdWdeAHtweg=="],
 
