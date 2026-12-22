@@ -443,9 +443,7 @@ export function handleAction(
             action.events?.[trigger]?.actions?.forEach((action) =>
               handleAction(
                 action,
-                eventData
-                  ? { ...data, ...ctx.dataSignal.get(), Event: eventData }
-                  : { ...data, ...ctx.dataSignal.get() },
+                { ...data, ...ctx.dataSignal.get(), Event: eventData },
                 ctx,
                 eventData ?? event,
                 workflowCallback,
