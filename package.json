@@ -22,7 +22,7 @@
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "happy-dom": "21.0.4",
-    "playwright": "1.65.2",
+    "playwright": "1.66.1",
     "prettier-plugin-organize-imports": "4.3.0",
     "prettier": "3.10.2"
   },
