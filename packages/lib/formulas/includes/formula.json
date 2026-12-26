@@ -1,7 +1,7 @@
 {
   "$schema": "../../schemas/libFormula.schema.json",
   "name": "Includes",
-  "description": "Test if an Array or String includes a specific item or value.and [String.prototype.includes on MDN]() for more information.",
+  "description": "Check whether an Array contains an item or a String contains a substring. See [Array.prototype.includes](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/includes) and [String.prototype.includes](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/includes) on MDN.",
   "arguments": [
     {
       "name": "Array",

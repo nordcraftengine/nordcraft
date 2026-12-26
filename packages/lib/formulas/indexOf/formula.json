@@ -1,7 +1,7 @@
 {
   "$schema": "../../schemas/libFormula.schema.json",
   "name": "Index of",
-  "description": "Find the index of a specific item in an Array or String.and [String.prototype.indexOf on MDN]() for more information.",
+  "description": "Find the first index of an item in an Array or a substring in a String. See [Array.prototype.indexOf](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/indexOf) and [String.prototype.indexOf](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/indexOf) on MDN.",
   "arguments": [
     {
       "name": "Array",
