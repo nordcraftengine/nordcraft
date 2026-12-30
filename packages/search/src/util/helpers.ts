@@ -8,44 +8,70 @@ import type {
 } from '@nordcraft/core'
 import { isDefined } from '@nordcraft/core'
 
-/**
- * Returns true if the full path is included in any of the pathsToVisit
- * This allows searching only certain sub-trees in the files
- * If pathsToVisit is empty, all paths are searched
- */
-export function shouldVisitTree({
-  path,
-  pathsToVisit = [],
-}: {
-  path: (string | number)[]
-  pathsToVisit?: (string | number)[][]
-}) {
-  return (
-    pathsToVisit.length === 0 ||
-    pathsToVisit.some((pathToVisit) =>
-      // Either the index is outside the current path (we are deeper in the tree)
-      // or the path matches on each index
-      pathToVisit.every((p1, i) => i >= path.length || path[i] === p1),
-    )
-  )
+interface PathIndexNode {
+  isListed: boolean
+  children?: Map<string | number, PathIndexNode>
 }
 
 /**
- * Returns true if the exact path is included in pathsToVisit
- * This allows searching only certain nodes in the files
+ * A trie of the paths to visit, keyed by path segment. It is undefined when no
+ * paths are listed, which means that all paths are searched.
  */
-export function shouldSearchExactPath({
-  path,
-  pathsToVisit,
-}: {
-  path: (string | number)[]
-  pathsToVisit: (string | number)[][]
-}) {
-  return pathsToVisit.some(
-    (pathToVisit) =>
-      path.length === pathToVisit.length &&
-      pathToVisit.every((p1, i) => path[i] === p1),
-  )
+export type PathIndex = PathIndexNode | undefined
+
+/**
+ * Indexes pathsToVisit, so the cost of matching a path doesn't depend on the
+ * number of paths to visit.
+ */
+export function createPathIndex(
+  pathsToVisit: (string | number)[][],
+): PathIndex {
+  if (pathsToVisit.length === 0) {
+    return undefined
+  }
+  const root: PathIndexNode = { isListed: false }
+  for (const path of pathsToVisit) {
+    let node = root
+    for (const segment of path) {
+      node.children ??= new Map()
+      let child = node.children.get(segment)
+      if (!child) {
+        child = { isListed: false }
+        node.children.set(segment, child)
+      }
+      node = child
+    }
+    // Paths below a listed path must stay in the index, as they can still be
+    // matched exactly
+    node.isListed = true
+  }
+  return root
+}
+
+/**
+ * Matches a path against the indexed paths to visit
+ * - `exact`: the path is listed
+ * - `tree`: the path is above or below a listed path, or no paths are listed
+ * - `none`: the path should not be visited
+ */
+export function matchPath(
+  index: PathIndex,
+  path: (string | number)[],
+): 'exact' | 'tree' | 'none' {
+  if (!index) {
+    return 'tree'
+  }
+  let node = index
+  let isBelowListedPath = node.isListed
+  for (const segment of path) {
+    const child = node.children?.get(segment)
+    if (!child) {
+      return isBelowListedPath ? 'tree' : 'none'
+    }
+    node = child
+    isBelowListedPath ||= node.isListed
+  }
+  return node.isListed ? 'exact' : 'tree'
 }
 
 export const isLegacyAction = (
