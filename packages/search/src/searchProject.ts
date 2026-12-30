@@ -20,7 +20,8 @@ import type {
   SearchRule,
 } from './types'
 import { applyFixResult } from './util/applyFix'
-import { shouldSearchExactPath, shouldVisitTree } from './util/helpers'
+import type { PathIndex } from './util/helpers'
+import { createPathIndex, matchPath } from './util/helpers'
 
 interface FixOptions {
   mode: 'FIX'
@@ -75,7 +76,7 @@ function shouldVisitChildType(
 interface SearchContext {
   files: Omit<ProjectFiles, 'config'> & Partial<Pick<ProjectFiles, 'config'>>
   rules: Rule[]
-  pathsToVisit: string[][]
+  pathIndex: PathIndex
   useExactPaths: boolean
   state: ApplicationState | undefined
   fixOptions?: FixOptions
@@ -146,7 +147,7 @@ export function* searchProject({
   const context: SearchContext = {
     files,
     rules,
-    pathsToVisit,
+    pathIndex: createPathIndex(pathsToVisit),
     useExactPaths,
     state,
     fixOptions,
@@ -311,17 +312,13 @@ function* visitNode(
   data: NodeType,
 ): Generator<SearchResult | IssueResult | ProjectFiles | void> {
   const { path, nodeType } = data
-  const { pathsToVisit, useExactPaths, ruleIndex } = context
-  if (
-    !shouldVisitTree({
-      path,
-      pathsToVisit,
-    })
-  ) {
+  const { pathIndex, useExactPaths, ruleIndex } = context
+  const match = matchPath(pathIndex, path)
+  if (match === 'none') {
     return
   }
 
-  if (!useExactPaths || shouldSearchExactPath({ path, pathsToVisit })) {
+  if (!useExactPaths || match === 'exact') {
     const matchingRules = ruleIndex.get(nodeType)
     if (matchingRules && matchingRules.length > 0) {
       const results: (IssueResult & SearchResult)[] = []
